@@ -1,0 +1,8 @@
+{
+  "appId": "com.grocery.calculator",
+  "appName": "Grocery Calculator",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
