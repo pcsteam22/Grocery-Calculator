@@ -197,6 +197,34 @@
   body{padding-top:max(env(safe-area-inset-top,0px),var(--st,0px)) !important;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--sb,0px)) !important}
   body::before{content:"";position:fixed;left:0;right:0;top:0;height:max(env(safe-area-inset-top,0px),var(--st,0px));background:#070b1a;z-index:40}
 </style>
+<script>
+/* Android app: WebView has no Web Speech API, so route voice input to the native speech plugin. */
+(function(){
+  var c = window.Capacitor;
+  var P = c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.SpeechRecognition;
+  if(!P) return;
+  function SR(){ this.lang='en-US'; this.interimResults=false; }
+  SR.prototype.start = function(){
+    var self=this;
+    (async function(){
+      try{
+        var perm = await P.requestPermissions();
+        if(perm && perm.speechRecognition && perm.speechRecognition!=='granted') throw {message:'not-allowed'};
+        var o = {language:self.lang, maxResults:1, partialResults:false, popup:false}, res;
+        try { res = await P.start(o); } catch(e1){ o.popup = true; res = await P.start(o); }
+        var t = res && res.matches && res.matches[0];
+        if(t){ self.onresult && self.onresult({results:[[{transcript:t}]]}); }
+        else { self.onerror && self.onerror({error:'no-speech'}); }
+      }catch(err){
+        var m = (err && err.message) || String(err);
+        self.onerror && self.onerror({error: /not-allowed|denied|permission/i.test(m) ? 'not-allowed' : m});
+      }finally{ self.onend && self.onend(); }
+    })();
+  };
+  SR.prototype.stop = SR.prototype.abort = function(){ try{ P.stop(); }catch(e){} };
+  window.SpeechRecognition = window.webkitSpeechRecognition = SR;
+})();
+</script>
 </head>
 <body>
 <div class="box">
@@ -388,7 +416,10 @@ function calcAmount(){
   const qu = $('qUnit').value, qWt = TO_KG[qu] != null;
   const qn = (q==null || isNaN(q)) ? null : q * (qu==='dozen' ? 12 : 1);
   let amt;
-  if($('rUnit').value==='dz'){ if(qn==null) return; amt = qn / 12 * r; }
+  const noW = w==null || isNaN(w);
+  /* no weight given: amount = rate, times quantity if one is written */
+  if(noW && !(qWt && qn!=null)){ const n = (q==null || isNaN(q)) ? 1 : ($('rUnit').value==='dz' && qu!=='dozen' ? q/12 : q); amt = n * r; }
+  else if($('rUnit').value==='dz'){ if(qn==null) return; amt = qn / 12 * r; }
   else if(qWt && qn!=null && $('rUnit').value!=='pc') amt = (qn * TO_KG[qu]) * (r / TO_KG[$('rUnit').value]);
   else if($('rUnit').value==='pc'){ if(qn==null) return; amt = qn * r; }
   else { if(w==null || isNaN(w)) return; amt = (w * TO_KG[$('wUnit').value]) * (r / TO_KG[$('rUnit').value]) * (qn==null ? 1 : qn); }
@@ -698,8 +729,38 @@ function tableText(mode){   // mode 'wa' = WhatsApp (isolates); otherwise TXT/Co
 function needItems(){ if(!items.length){ setStatus('Add at least one name first.'); return false; } return true; }
 
 // Text version: also copies to clipboard, so Ctrl+V paste keeps every line
+// ---------- Android app helpers (native share / print) ----------
+const CAP = window.Capacitor;
+const NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+const blobToB64 = b => new Promise(res => { const r = new FileReader(); r.onloadend = () => res(String(r.result).split(',')[1]); r.readAsDataURL(b); });
+const shareErr = e => { if(!/cancel/i.test(String(e && (e.message||e)))) setStatus('Share failed: ' + (e && e.message || e)); };
+async function nativeShareFile(name, data, isB64, title){
+  try {
+    const o = {path:name, data, directory:'CACHE'}; if(!isB64) o.encoding = 'utf8';
+    const w = await CAP.Plugins.Filesystem.writeFile(o);
+    await CAP.Plugins.Share.share({title: title || name, files:[w.uri]});
+  } catch(e){ shareErr(e); }
+}
+// Narrow, phone-friendly text
+function compactText(){
+  const iso = t => /[\u0590-\u08FF]/.test(t) ? '\u2068' + t + '\u2069' : t;
+  const line = '------------------------------';
+  const L = [iso(rashanTitle()), 'Date: '+nowDate()+'   Time: '+nowTime(), line];
+  items.forEach((it,i) => {
+    const parts = [it.weight==null ? '' : wTxt(it), it.qty==null ? '' : qTxt(it), it.rate==null ? '' : rTxt(it)].filter(Boolean).join(' × ');
+    L.push((i+1) + '. ' + iso(it.name) + (it.off ? ' ✗' : it.bought ? ' ✓' : ''));
+    L.push('    ' + (parts ? parts + ' = ' : '') + (it.value==null ? '-' : fmt(it.value)) + (it.off ? ' (U)' : ''));
+    if(it.note) L.push('    Note: ' + iso(it.note));
+  });
+  L.push(line, 'TOTAL: ' + fmt(total()));
+  if(items.some(x=>x.off)) L.push('(U) / ✗ = struck out, not included in total');
+  L.push('Design By Ahsan Amin :: 03329884458');
+  return L.join('\n');
+}
+
 $('wa').onclick = async () => {
   if(!needItems()) return;
+  if(NATIVE){ try { await CAP.Plugins.Share.share({text: compactText(), title: rashanTitle()}); } catch(e){ shareErr(e); } return; }
   const text = '```' + tableText('wa') + '```';
   window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
   try { await navigator.clipboard.writeText(text); } catch(e){}
@@ -769,18 +830,30 @@ $('waImg').onclick = async () => {
 $('mCopy').onclick = async () => {
   $('mMsg').textContent = (await copyImage()) ? 'Copied. Now paste it into the WhatsApp chat with Ctrl+V.' : 'Could not copy. Press "Download", or right-click the image and choose Copy image.';
 };
+$('mDl').addEventListener('click', async e => {
+  if(!NATIVE) return;
+  e.preventDefault();
+  await nativeShareFile('rashan-table.png', await blobToB64(imgBlob), true, rashanTitle());
+});
 $('mShare').onclick = async () => {
+  if(NATIVE){ await nativeShareFile('rashan-table.png', await blobToB64(imgBlob), true, rashanTitle()); return; }
   const file = new File([imgBlob], 'rashan-table.png', {type:'image/png'});
+  let why = 'this app or browser does not support sharing images';
   if(isMobile && navigator.canShare && navigator.canShare({files:[file]})){
-    try { await navigator.share({files:[file], title: rashanTitle()}); return; }
-    catch(e){ if(e.name==='AbortError') return; }
+    try { await navigator.share({files:[file]}); return; }
+    catch(e){ if(e.name==='AbortError') return; why = e.name; }
+  }
+  if(isMobile){
+    $('mMsg').textContent = 'Image send nahi ho saki (' + why + '). Is page ko Chrome mein khol kar Send dabayein, ya is image ka screenshot le kar WhatsApp par bhejein.';
+    return;
   }
   const ok = await copyImage();
   $('mMsg').textContent = ok ? 'Image copied. Paste it into the WhatsApp chat with Ctrl+V and send.' : 'First press "Download", then attach it in WhatsApp.';
-  window.open(isMobile ? 'https://wa.me/' : 'https://web.whatsapp.com/', '_blank');
+  window.open('https://web.whatsapp.com/', '_blank');
 };
-$('txt').onclick = () => {
+$('txt').onclick = async () => {
   if(!needItems()) return;
+  if(NATIVE){ await nativeShareFile('names-total.txt', compactText(), false, rashanTitle()); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([tableText()], {type:'text/plain'}));
   a.download = 'names-total.txt'; a.click(); URL.revokeObjectURL(a.href);
@@ -801,6 +874,10 @@ $('print').onclick = () => {
   });
   h += '<tr><th colspan="6" style="text-align:right">Total</th><th style="text-align:right">'+fmt(total())+'</th><th></th></tr></table><p style="margin:16px 0 0;text-align:center;font-size:17px;font-weight:700">Design By Ahsan Amin :: 03329884458</p>';
   $('printArea').innerHTML = h;
+  if(NATIVE && CAP.Plugins.NativePrint){
+    setTimeout(async () => { try { await CAP.Plugins.NativePrint.print({name: rashanTitle()}); } catch(e){ setStatus('Print failed: ' + (e && e.message || e)); } }, 300);
+    return;
+  }
   window.print();
 };
 
