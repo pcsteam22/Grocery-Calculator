@@ -215,7 +215,7 @@
     </div>
     <div class="cell">
       <div class="lbl"><label>Quantity</label></div>
-      <div class="fld u"><input id="qty" type="number" step="any" inputmode="decimal" placeholder="1"><select id="qUnit" class="unit"><option value="pcs">pcs</option><option value="dozen">darjan</option><option value="kg">kg</option><option value="g">gram</option><option value="pao">pao</option><option value="sair">sair</option><option value="packet">packet</option><option value="bottle">bottle</option><option value="box">box</option><option value="bag">bag</option><option value="tin">tin</option></select><button class="gl mic in" id="micQ" data-ic="mic" aria-label="Speak quantity"></button></div>
+      <div class="fld u"><input id="qty" type="number" step="any" inputmode="decimal" placeholder="1"><select id="qUnit" class="unit"><option value="none">—</option><option value="pcs">pcs</option><option value="dozen">darjan</option><option value="kg">kg</option><option value="g">gram</option><option value="pao">pao</option><option value="sair">sair</option><option value="packet">packet</option><option value="bottle">bottle</option><option value="box">box</option><option value="bag">bag</option><option value="tin">tin</option></select><button class="gl mic in" id="micQ" data-ic="mic" aria-label="Speak quantity"></button></div>
     </div>
     <div class="cell">
       <div class="lbl"><label title="Auto = weight × rate × quantity, or quantity × rate per piece (you can edit it)">Amount (auto)</label></div>
@@ -593,7 +593,7 @@ $('micBoth').onclick = () => listen($('micBoth'), t => {
 // ---------- Table text (WhatsApp / TXT / copy) ----------
 const wTxt = it => it.weight==null ? '-' : fmt(it.weight)+' '+un(it.wUnit);
 const totLbl = () => /[\u0600-\u06FF]/.test(rashanTitle()) ? 'ٹوٹل' : 'TOTAL';
-const qTxt = it => it.qty==null ? '-' : fmt(it.qty)+' '+(it.qUnit==='g' ? 'gram' : un(it.qUnit||'pcs'));
+const qTxt = it => it.qty==null ? '-' : fmt(it.qty)+(it.qUnit==='none' ? '' : ' '+(it.qUnit==='g' ? 'gram' : un(it.qUnit||'pcs')));
 const rTxt = it => it.rate==null ? '-' : fmt(it.rate)+'/'+un(it.rUnit);
 function tableText(mode){   // mode 'wa' = WhatsApp (isolates); otherwise TXT/Copy (LRM)
   const rows = items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), qTxt(it), rTxt(it), (it.value==null ? '-' : fmt(it.value)) + (it.off ? ' (U)' : ''), it.note || '']);
