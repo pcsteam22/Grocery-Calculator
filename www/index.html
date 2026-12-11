@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b1a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Grocery Calculator</title>
+<title>Grocery Crystal Calculator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2322d3ee'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12l16 14-16 26L16 26z' fill='white' fill-opacity='.9'/%3E%3Cpath d='M16 26h32L32 52z' fill='white' fill-opacity='.45'/%3E%3C/svg%3E">
 <style>
   @font-face{font-family:"UrduNastaliq";font-style:normal;font-weight:100 900;font-display:swap;
@@ -42,6 +42,8 @@
   .fld .gl.in svg{width:18px;height:18px}
   .fld select.unit{position:absolute;right:44px;top:50%;margin-top:-15px;flex:none;width:98px;height:30px;min-height:30px;padding:0 4px;font-size:12px;border-radius:10px;background:rgba(255,255,255,.14);box-shadow:none}
   .cell .row{gap:6px}
+  #rashanSugg{display:none;margin:0 0 8px;padding:10px;border-radius:16px;background:var(--sel);border:1px solid var(--line);font-size:13px}
+  #rashanSugg .q{margin-bottom:8px;color:var(--muted)}
   #noteSugg{display:none;margin-top:8px;padding:10px;border-radius:16px;background:var(--sel);border:1px solid var(--line);font-size:13px}
   #noteSugg .q{margin-bottom:8px;color:var(--muted)}
   .credit{margin-top:18px;padding-top:12px;border-top:1px solid var(--line);text-align:center;font-size:13px;color:var(--muted)}
@@ -137,6 +139,15 @@
   #mMsg{font-size:13px;color:var(--muted);min-height:18px;margin-top:8px}
   #printArea{display:none}
   @media (max-width:480px){#tableWrap th:nth-child(2),#tableWrap td:nth-child(2){display:none}td{padding:9px 4px;font-size:13px}.box{padding:12px;border-radius:22px}}
+  /* Urdu Nastaliq needs extra vertical room, otherwise tall letters get cut */
+  input[dir="auto"]{line-height:2.6;min-height:60px;padding-top:2px;padding-bottom:2px;text-indent:.8em}
+  /* first Urdu letter (e.g. گ) draws past its edge; indent keeps it inside the visible area */
+  #topbar input[dir="auto"]{min-height:66px;font-size:20px}
+  .cell input[dir="auto"]{min-height:56px}
+  #locQ[dir="auto"]{min-height:52px}
+  /* Nastaliq letters sit high in the line; push Urdu text down so it looks centered */
+  input.ur{padding-top:12px;padding-bottom:0}
+  #topbar input.ur{padding-top:14px}
   @page{margin:0}
   @media print{
     body{background:#fff;padding:0}
@@ -150,52 +161,12 @@
     #printArea td.x::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px solid #e11d1d}
   }
 </style>
-<script>
-/* Android app: WebView has no Web Speech API, so route voice input to the native speech plugin. */
-(function(){
-  var Orig = window.SpeechRecognition || window.webkitSpeechRecognition;
-  function native(){
-    var c = window.Capacitor;
-    return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.SpeechRecognition;
-  }
-  function SR(){ this.lang='en-US'; this.interimResults=false; this.continuous=false; this._o=null; }
-  SR.prototype.start = function(){
-    var self=this, P=native();
-    if(!P){
-      if(!Orig){ if(self.onerror) self.onerror({error:'not-supported'}); if(self.onend) self.onend(); return; }
-      var o=new Orig(); o.lang=self.lang; o.interimResults=self.interimResults;
-      o.onresult=function(e){ self.onresult&&self.onresult(e); };
-      o.onerror=function(e){ self.onerror&&self.onerror(e); };
-      o.onend=function(){ self.onend&&self.onend(); };
-      self._o=o; o.start(); return;
-    }
-    (async function(){
-      try{
-        var perm = await P.requestPermissions();
-        if(perm && perm.speechRecognition && perm.speechRecognition!=='granted') throw {message:'not-allowed'};
-        var res;
-        try { res = await P.start({language:self.lang, maxResults:1, partialResults:false, popup:false}); }
-        catch(e1){ res = await P.start({language:self.lang, maxResults:1, partialResults:false, popup:true}); }
-        var t = res && res.matches && res.matches[0];
-        if(t){ self.onresult && self.onresult({results:[[{transcript:t}]]}); }
-        else { self.onerror && self.onerror({error:'no-speech'}); }
-      }catch(err){
-        var m=(err && err.message) || String(err);
-        self.onerror && self.onerror({error: /not-allowed|denied|permission/i.test(m) ? 'not-allowed' : m});
-      }finally{ self.onend && self.onend(); }
-    })();
-  };
-  SR.prototype.stop = SR.prototype.abort = function(){
-    var P=native(); if(P){ try{ P.stop(); }catch(e){} } else if(this._o){ try{ this._o.stop(); }catch(e){} }
-  };
-  window.SpeechRecognition = window.webkitSpeechRecognition = SR;
-})();
-</script>
 </head>
 <body>
 <div class="box">
   <div id="topbar">
     <input id="rashan" dir="auto" placeholder="List name (e.g. Home groceries)">
+    <div id="rashanSugg"></div>
     <div id="clock"></div>
     <div id="locBar" class="row">
       <div id="locInfo"></div>
@@ -237,13 +208,17 @@
     </div>
     <div class="cell">
       <div class="lbl"><label>Rate</label></div>
-      <div class="fld u"><input id="rate" type="number" step="any" inputmode="decimal" placeholder="300"><select id="rUnit" class="unit"><option value="kg">per kg</option><option value="g">per g</option><option value="mg">per mg</option><option value="pao">per pao</option><option value="sair">per sair</option><option value="sawasair">per sawa sair</option><option value="adhpao">per adh pao</option></select><button class="gl mic in" id="micR" data-ic="mic" aria-label="Speak rate"></button></div>
+      <div class="fld u"><input id="rate" type="number" step="any" inputmode="decimal" placeholder="300"><select id="rUnit" class="unit"><option value="kg">per kg</option><option value="g">per g</option><option value="mg">per mg</option><option value="pao">per pao</option><option value="sair">per sair</option><option value="sawasair">per sawa sair</option><option value="adhpao">per adh pao</option><option value="pc">per piece</option><option value="dz">per darjan</option></select><button class="gl mic in" id="micR" data-ic="mic" aria-label="Speak rate"></button></div>
     </div>
     <div class="cell">
-      <div class="lbl"><label title="Auto = weight × rate (you can edit it)">Amount (auto)</label></div>
+      <div class="lbl"><label>Quantity</label></div>
+      <div class="fld u"><input id="qty" type="number" step="any" inputmode="decimal" placeholder="1"><select id="qUnit" class="unit"><option value="pcs">pcs</option><option value="dozen">darjan</option><option value="kg">kg</option><option value="g">gram</option><option value="pao">pao</option><option value="sair">sair</option><option value="packet">packet</option><option value="bottle">bottle</option><option value="box">box</option><option value="bag">bag</option><option value="tin">tin</option></select><button class="gl mic in" id="micQ" data-ic="mic" aria-label="Speak quantity"></button></div>
+    </div>
+    <div class="cell">
+      <div class="lbl"><label title="Auto = weight × rate × quantity, or quantity × rate per piece (you can edit it)">Amount (auto)</label></div>
       <div class="fld"><input id="value" type="number" step="any" inputmode="decimal" placeholder="Amount"><button class="gl mic in" id="micValue" data-ic="mic" aria-label="Speak number"></button></div>
     </div>
-    <div class="cell">
+    <div class="cell wide">
       <div class="lbl"><label>Note</label></div>
       <div class="fld"><input id="note" dir="auto" placeholder="Write a note"><button class="gl mic in" id="micNote" data-ic="mic" aria-label="Speak note"></button></div>
     </div>
@@ -339,7 +314,7 @@ sortItems();
 let selected = -1;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TO_KG = {kg:1, g:0.001, mg:0.000001, pao:0.25, sair:1, sawasair:1.25, adhpao:0.125};
-const UNAME = {sawasair:'sawa sair', adhpao:'adh pao'};
+const UNAME = {sawasair:'sawa sair', adhpao:'adh pao', pc:'piece', dz:'darjan', dozen:'darjan'};
 const un = u => UNAME[u] || u || 'kg';   // 1 pao = 250 g (quarter kg)
 
 let toastTimer;
@@ -354,21 +329,28 @@ const total = () => items.reduce((s,x)=> s + (x.value==null || x.off ? 0 : x.val
 const numOrNull = v => { v = String(v).trim(); if(v==='') return null; const n = parseFloat(v); return isNaN(n) ? NaN : n; };
 
 function calcAmount(){
-  const w = numOrNull($('weight').value), r = numOrNull($('rate').value);
-  if(w==null || r==null || isNaN(w) || isNaN(r)) return;
-  const amt = (w * TO_KG[$('wUnit').value]) * (r / TO_KG[$('rUnit').value]);
+  const w = numOrNull($('weight').value), r = numOrNull($('rate').value), q = numOrNull($('qty').value);
+  if(r==null || isNaN(r)) return;
+  const qu = $('qUnit').value, qWt = TO_KG[qu] != null;
+  const qn = (q==null || isNaN(q)) ? null : q * (qu==='dozen' ? 12 : 1);
+  let amt;
+  if($('rUnit').value==='dz'){ if(qn==null) return; amt = qn / 12 * r; }
+  else if(qWt && qn!=null && $('rUnit').value!=='pc') amt = (qn * TO_KG[qu]) * (r / TO_KG[$('rUnit').value]);
+  else if($('rUnit').value==='pc'){ if(qn==null) return; amt = qn * r; }
+  else { if(w==null || isNaN(w)) return; amt = (w * TO_KG[$('wUnit').value]) * (r / TO_KG[$('rUnit').value]) * (qn==null ? 1 : qn); }
   $('value').value = Math.round(amt*100)/100;
 }
-['weight','rate','wUnit','rUnit'].forEach(id => { $(id).addEventListener('input', calcAmount); $(id).addEventListener('change', calcAmount); });
+['weight','rate','wUnit','rUnit','qty','qUnit'].forEach(id => { $(id).addEventListener('input', calcAmount); $(id).addEventListener('change', calcAmount); });
 
 function render(){
   const wrap = $('tableWrap');
   if(!items.length){ wrap.innerHTML = '<div class="empty">No entries yet</div>'; }
   else {
-    let h = '<table><thead><tr><th>✓</th><th>#</th><th>Name</th><th>Weight</th><th>Rate</th><th class="v">Total</th><th></th></tr></thead><tbody>';
+    let h = '<table><thead><tr><th>✓</th><th>#</th><th>Name</th><th>Weight</th><th>Qty</th><th>Rate</th><th class="v">Total</th><th></th></tr></thead><tbody>';
     items.forEach((it,i)=>{
       h += '<tr class="item'+(i===selected?' sel':'')+(it.off?' off':'')+(it.bought?' bought':'')+(!it.bought&&!it.off&&it.value==null?' blink':'')+'" data-i="'+i+'"><td class="tk">'+(it.off?'<span class="xm">✗</span>':'<input type="checkbox" data-bought="'+i+'" title="Bought"'+(it.bought?' checked':'')+'>')+'</td><td>'+(i+1)+'</td><td class="nm"></td>'+
            '<td>'+(it.weight==null?'-':fmt(it.weight)+' '+un(it.wUnit))+'</td>'+
+           '<td>'+qTxt(it)+'</td>'+
            '<td>'+(it.rate==null?'-':fmt(it.rate)+'/'+un(it.rUnit))+'</td>'+
            '<td class="v">'+(it.value==null?'<span class="pending">no value</span>':fmt(it.value))+'</td>'+
            '<td class="acts"><button class="ul'+(it.off?' act':'')+'" data-ul="'+i+'" title="Strike out: value is removed from the total, row is not deleted">'+ico('strike')+'</button><button class="ghost" data-del="'+i+'" title="Delete row">'+ico('trash')+'</button></td></tr>';
@@ -405,7 +387,7 @@ function updateMode(){
   if(sel) $('hint').textContent = 'Selected: ' + items[selected].name + ' — fill in weight, rate, value or note.';
 }
 
-function clearFields(){ ['weight','rate','value','note'].forEach(id => $(id).value=''); noteReq++; hideNoteSugg(); }
+function clearFields(){ ['weight','rate','qty','value','note'].forEach(id => $(id).value=''); noteReq++; hideNoteSugg(); }
 
 function selectItem(i){
   selected = i; const it = items[i];
@@ -413,17 +395,19 @@ function selectItem(i){
   $('wUnit').value = it.wUnit || 'kg';
   $('rate').value = it.rate==null ? '' : it.rate;
   $('rUnit').value = it.rUnit || 'kg';
+  $('qty').value = it.qty==null ? '' : it.qty;
+  $('qUnit').value = it.qUnit || 'pcs';
   $('value').value = it.value==null ? '' : it.value;
   $('note').value = it.note || '';
   updateMode(); render(); $('weight').focus();
 }
 
 function addItem(){
-  const value = numOrNull($('value').value), weight = numOrNull($('weight').value), rate = numOrNull($('rate').value);
-  if([value,weight,rate].some(x => Number.isNaN(x))){ setStatus('Please enter valid numbers.'); return; }
-  const data = {value, weight, wUnit:$('wUnit').value, rate, rUnit:$('rUnit').value, note:$('note').value.trim()};
+  const value = numOrNull($('value').value), weight = numOrNull($('weight').value), rate = numOrNull($('rate').value), qty = numOrNull($('qty').value);
+  if([value,weight,rate,qty].some(x => Number.isNaN(x))){ setStatus('Please enter valid numbers.'); return; }
+  const data = {value, weight, wUnit:$('wUnit').value, qty, qUnit:$('qUnit').value, rate, rUnit:$('rUnit').value, note:$('note').value.trim()};
   if(selected>=0){
-    if(value==null && weight==null && rate==null && !data.note){ setStatus('Fill something in first.'); return; }
+    if(value==null && weight==null && rate==null && qty==null && !data.note){ setStatus('Fill something in first.'); return; }
     Object.assign(items[selected], data);
     setStatus('Saved for '+items[selected].name);
     selected=-1; clearFields(); sortItems(); save(); updateMode(); render(); return;
@@ -432,13 +416,13 @@ function addItem(){
   if(!name){ setStatus('Please enter a name.'); return; }
   const parts = splitNames(name);
   if(parts.length > 1){
-    if(value!=null || weight!=null || rate!=null || data.note){ setStatus('When adding several names at once, leave weight/rate/value/note empty. Tap a name later to fill them in.'); return; }
+    if(value!=null || weight!=null || rate!=null || qty!=null || data.note){ setStatus('When adding several names at once, leave weight/rate/value/note empty. Tap a name later to fill them in.'); return; }
     if(hasLatin(name) && !decided){
       if($('sugg').style.display==='none') showMulti(parts);
       setStatus('First choose: write in Urdu or keep as typed.');
       $('sugg').scrollIntoView({block:'nearest'}); return;
     }
-    parts.forEach(n => items.push({name:n, off:false, value:null, weight:null, wUnit:$('wUnit').value, rate:null, rUnit:$('rUnit').value}));
+    parts.forEach(n => items.push({name:n, off:false, value:null, weight:null, wUnit:$('wUnit').value, qty:null, qUnit:$('qUnit').value, rate:null, rUnit:$('rUnit').value}));
     sortItems(); save(); $('name').value=''; decided=false; hideSugg(); clearFields();
     setStatus(parts.length+' names added. Tap a name later to fill in the numbers.');
     render(); $('name').focus(); return;
@@ -471,7 +455,7 @@ const DICT = {
  'ali':'علی','ahmed':'احمد','ahmad':'احمد','hassan':'حسن','hussain':'حسین','usman':'عثمان','bilal':'بلال','umar':'عمر','omar':'عمر','zain':'زین','muhammad':'محمد','mohammad':'محمد',
  'imran':'عمران','kamran':'کامران','asif':'آصف','saeed':'سعید','rashid':'رشید','nadeem':'ندیم','fatima':'فاطمہ','ayesha':'عائشہ','aisha':'عائشہ','zainab':'زینب','sara':'سارہ','khan':'خان','shah':'شاہ','bhai':'بھائی','baji':'باجی',
  'mila':'ملا','nahi':'نہیں','nai':'نہیں','bhool':'بھول','bhul':'بھول','gaya':'گیا','gayi':'گئی','mehnga':'مہنگا','mehngi':'مہنگی','sasta':'سستا','tha':'تھا','thi':'تھی','hai':'ہے',
- 'kam':'کم','zyada':'زیادہ','kharab':'خراب','bohat':'بہت','dukan':'دکان','band':'بند','khatam':'ختم','baad':'بعد','mein':'میں','ka':'کا','ki':'کی','ko':'کو','aur':'اور','se':'سے'
+ 'ghar':'گھر','home':'گھر','ka saman':'کا سامان','saman':'سامان','rashan':'راشن','ration':'راشن','grocery':'سودا','groceries':'سودا','sauda':'سودا','list':'فہرست','fehrist':'فہرست','mahina':'مہینہ','month':'مہینہ','hafta':'ہفتہ','week':'ہفتہ','kam':'کم','zyada':'زیادہ','kharab':'خراب','bohat':'بہت','dukan':'دکان','band':'بند','khatam':'ختم','baad':'بعد','mein':'میں','ka':'کا','ki':'کی','ko':'کو','aur':'اور','se':'سے'
 };
 const hasLatin = s => /[A-Za-z]/.test(s);
 const splitNames = t => t.split(/[,،;\n]+/).map(x => x.trim()).filter(Boolean);   // comma / Urdu comma / ; / newline
@@ -589,7 +573,7 @@ function voiceNumber(btnId, inputId, label){
     if(n){ $(inputId).value = n; calcAmount(); setStatus(label+': '+n); } else setStatus('No number heard in: "'+t+'"');
   });
 }
-voiceNumber('micW','weight','Weight'); voiceNumber('micR','rate','Rate'); voiceNumber('micValue','value','Value');
+voiceNumber('micW','weight','Weight'); voiceNumber('micQ','qty','Quantity'); voiceNumber('micR','rate','Rate'); voiceNumber('micValue','value','Value');
 $('micName').onclick = () => listen($('micName'), t => { $('name').value = t; onNameChanged(); setStatus('Name: '+t); });
 $('micBoth').onclick = () => listen($('micBoth'), t => {
   const clean = t.replace(/,/g,'');
@@ -602,68 +586,31 @@ $('micBoth').onclick = () => listen($('micBoth'), t => {
 
 // ---------- Table text (WhatsApp / TXT / copy) ----------
 const wTxt = it => it.weight==null ? '-' : fmt(it.weight)+' '+un(it.wUnit);
+const qTxt = it => it.qty==null ? '-' : fmt(it.qty)+' '+(it.qUnit==='g' ? 'gram' : un(it.qUnit||'pcs'));
 const rTxt = it => it.rate==null ? '-' : fmt(it.rate)+'/'+un(it.rUnit);
 function tableText(mode){   // mode 'wa' = WhatsApp (isolates); otherwise TXT/Copy (LRM)
-  const rows = items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), rTxt(it), (it.value==null ? '-' : fmt(it.value)) + (it.off ? ' (U)' : ''), it.note || '']);
-  const head = ['✓','No','Name','Weight','Rate','Total','Note'];
-  const all = [head, ...rows, ['', '', 'TOTAL', '', '', fmt(total()), '']];
-  const w = [0,1,2,3,4,5,6].map(c => Math.max(...all.map(r => r[c].length)));
+  const rows = items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), qTxt(it), rTxt(it), (it.value==null ? '-' : fmt(it.value)) + (it.off ? ' (U)' : ''), it.note || '']);
+  const head = ['✓','No','Name','Weight','Qty','Rate','Total','Note'];
+  const all = [head, ...rows, ['', '', 'TOTAL', '', '', '', fmt(total()), '']];
+  const w = [0,1,2,3,4,5,6,7].map(c => Math.max(...all.map(r => r[c].length)));
   // Urdu (right-to-left) text makes numbers jump columns in plain-text viewers.
   // Invisible left-to-right marks (LRM) around Urdu cells keep every column in place.
   const LRM = '\u200E', FSI = '\u2068', PDI = '\u2069', rtl = /[\u0590-\u08FF]/;
   const cell = (c,k) => {
     const pad = ' '.repeat(Math.max(0, w[k]-c.length));
     const t = rtl.test(c) ? (mode==='wa' ? FSI + c + PDI : LRM + c + LRM) : c;
-    return k===5 ? pad + t : t + pad;
+    return k===6 ? pad + t : t + pad;
   };
   const line = r => '| ' + r.map(cell).join(' | ') + ' |';
   const sep = '+-' + w.map(n=>'-'.repeat(n)).join('-+-') + '-+';
-  return [rashanTitle(), 'Date: '+nowDate(), 'Time: '+nowTime(), sep, line(head), sep, ...rows.map(line), sep, line(['', '', 'TOTAL', '', '', fmt(total()), '']), sep, ...(items.some(x=>x.off) ? ['(U) / ✗ = struck out, not included in total'] : []), 'Design By Ahsan Amin :: 03329884458'].map(l => mode==='wa' ? l : LRM + l).join('\n');
+  return [rashanTitle(), 'Date: '+nowDate(), 'Time: '+nowTime(), sep, line(head), sep, ...rows.map(line), sep, line(['', '', 'TOTAL', '', '', '', fmt(total()), '']), sep, ...(items.some(x=>x.off) ? ['(U) / ✗ = struck out, not included in total'] : []), 'Design By Ahsan Amin :: 03329884458'].map(l => mode==='wa' ? l : LRM + l).join('\n');
 }
 function needItems(){ if(!items.length){ setStatus('Add at least one name first.'); return false; } return true; }
-
-
-// ---------- Android app helpers (native share / print) ----------
-const CAP = window.Capacitor;
-const NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
-const blobToB64 = b => new Promise(res => { const r = new FileReader(); r.onloadend = () => res(String(r.result).split(',')[1]); r.readAsDataURL(b); });
-async function nativeShareFile(name, data, isB64, title){
-  try {
-    const P = CAP.Plugins;
-    const w = await P.Filesystem.writeFile(isB64 ? {path:name, data, directory:'CACHE'} : {path:name, data, directory:'CACHE', encoding:'utf8'});
-    await P.Share.share({title: title || name, files:[w.uri]});
-  } catch(e){ if(!/cancel/i.test(String(e && (e.message||e)))) setStatus('Share failed: ' + (e && e.message || e)); }
-}
-async function nativeShareText(text, title){
-  try { await CAP.Plugins.Share.share({text, title: title || 'Grocery list', dialogTitle: 'Send'}); }
-  catch(e){ if(!/cancel/i.test(String(e && (e.message||e)))) setStatus('Share failed: ' + (e && e.message || e)); }
-}
-// Narrow, phone-friendly text (the wide table wraps and breaks on a phone screen)
-function compactText(){
-  const FSI = '\u2068', PDI = '\u2069', rtl = /[\u0590-\u08FF]/;
-  const iso = t => rtl.test(t) ? FSI + t + PDI : t;
-  const line = '------------------------------';
-  const L = [iso(rashanTitle()), 'Date: '+nowDate()+'   Time: '+nowTime(), line];
-  items.forEach((it,i) => {
-    const mark = it.off ? ' ✗' : it.bought ? ' ✓' : '';
-    const w = it.weight==null ? '' : wTxt(it), r = it.rate==null ? '' : rTxt(it);
-    const calc = (w || r) ? (w + (w && r ? ' × ' : '') + r) : '';
-    const tot = it.value==null ? '-' : fmt(it.value) + (it.off ? ' (U)' : '');
-    L.push((i+1) + '. ' + iso(it.name) + mark);
-    L.push('    ' + (calc ? calc + ' = ' : '') + tot);
-    if(it.note) L.push('    Note: ' + iso(it.note));
-  });
-  L.push(line, 'TOTAL: ' + fmt(total()));
-  if(items.some(x=>x.off)) L.push('(U) / ✗ = struck out, not included in total');
-  L.push('Design By Ahsan Amin :: 03329884458');
-  return L.join('\n');
-}
 
 // Text version: also copies to clipboard, so Ctrl+V paste keeps every line
 $('wa').onclick = async () => {
   if(!needItems()) return;
-  if(NATIVE){ await nativeShareText(compactText(), rashanTitle()); return; }
-  const text = isMobile ? compactText() : '```' + tableText('wa') + '```';
+  const text = '```' + tableText('wa') + '```';
   window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
   try { await navigator.clipboard.writeText(text); } catch(e){}
   setStatus('Text also copied. If the table shows on one line in the chat, paste it there with Ctrl+V.');
@@ -671,7 +618,7 @@ $('wa').onclick = async () => {
 
 // Image version: draws the table as a picture (Urdu and columns always look right)
 function tableCanvas(){
-  const cols = [{h:'✓',w:44},{h:'No',w:44},{h:'Name',w:180},{h:'Weight',w:120},{h:'Rate',w:120},{h:'Total',w:110},{h:'Note',w:160}];
+  const cols = [{h:'✓',w:44},{h:'No',w:44},{h:'Name',w:180},{h:'Weight',w:120},{h:'Qty',w:100},{h:'Rate',w:120},{h:'Total',w:110},{h:'Note',w:160}];
   const TW = cols.reduce((a,c)=>a+c.w, 0), pad = 20, rowH = 56, S = 3, topH = 100;
   const anyOff = items.some(x=>x.off);
   const W = TW + pad*2, H = pad*2 + topH + rowH*(items.length+2) + (anyOff ? 36 : 0) + 44;
@@ -689,8 +636,8 @@ function tableCanvas(){
   put(rashanTitle(), pad-8, pad+22, TW+16, false, 'bold 34px UrduNastaliq, Arial');
   put('Date: '+nowDate()+'     Time: '+nowTime(), pad-8, pad+72, TW+16, false, 'bold 20px UrduNastaliq, Arial', '#222');
   const rows = [cols.map(c=>c.h),
-    ...items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), rTxt(it), it.value==null ? '-' : fmt(it.value), it.note || '']),
-    ['', '', 'TOTAL', '', '', fmt(total()), '']];
+    ...items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), qTxt(it), rTxt(it), it.value==null ? '-' : fmt(it.value), it.note || '']),
+    ['', '', 'TOTAL', '', '', '', fmt(total()), '']];
   rows.forEach((r,ri) => {
     const y = pad + topH + ri*rowH, isHead = ri===0, isTot = ri===rows.length-1;
     const off = !isHead && !isTot && items[ri-1].off;
@@ -700,7 +647,7 @@ function tableCanvas(){
       g.fillStyle = isHead ? '#e9e9ef' : isTot ? '#f3f3f3' : bought ? '#e6f6ea' : '#fff';
       g.fillRect(x, y, cols[ci].w, rowH);
       g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x+.5, y+.5, cols[ci].w-1, rowH-1);
-      put(cell, x, y+rowH/2, cols[ci].w, ci===5, 'bold 23px UrduNastaliq, Arial', (ci===0 && cell==='✗') ? '#e11d1d' : off ? '#777' : (ci===0 && cell==='✓' && !isHead ? '#15803d' : '#000'));
+      put(cell, x, y+rowH/2, cols[ci].w, ci===6, 'bold 23px UrduNastaliq, Arial', (ci===0 && cell==='✗') ? '#e11d1d' : off ? '#777' : (ci===0 && cell==='✓' && !isHead ? '#15803d' : '#000'));
       x += cols[ci].w;
     });
     if(off){ g.strokeStyle = '#e11d1d'; g.lineWidth = 2; g.beginPath(); g.moveTo(pad, y+rowH/2); g.lineTo(pad+TW, y+rowH/2); g.stroke(); }
@@ -726,20 +673,13 @@ $('waImg').onclick = async () => {
   if(imgUrl) URL.revokeObjectURL(imgUrl);
   imgUrl = URL.createObjectURL(imgBlob);
   $('pimg').src = imgUrl; $('mDl').href = imgUrl;
-  $('mCopy').style.display = NATIVE ? 'none' : '';
-  $('mMsg').textContent = NATIVE ? 'Tap Send to share on WhatsApp, or Save to keep it (choose Files / Drive / Gallery).' : isMobile ? '' : 'On desktop: press "Copy image", then paste it into the WhatsApp chat with Ctrl+V.';
+  $('mMsg').textContent = isMobile ? '' : 'On desktop: press "Copy image", then paste it into the WhatsApp chat with Ctrl+V.';
   $('imgModal').style.display = 'flex';
 };
-$('mDl').addEventListener('click', async e => {
-  if(!NATIVE) return;
-  e.preventDefault();
-  await nativeShareFile('rashan-table.png', await blobToB64(imgBlob), true, rashanTitle());
-});
 $('mCopy').onclick = async () => {
   $('mMsg').textContent = (await copyImage()) ? 'Copied. Now paste it into the WhatsApp chat with Ctrl+V.' : 'Could not copy. Press "Download", or right-click the image and choose Copy image.';
 };
 $('mShare').onclick = async () => {
-  if(NATIVE){ await nativeShareFile('rashan-table.png', await blobToB64(imgBlob), true, rashanTitle()); return; }
   const file = new File([imgBlob], 'rashan-table.png', {type:'image/png'});
   if(isMobile && navigator.canShare && navigator.canShare({files:[file]})){
     try { await navigator.share({files:[file], title: rashanTitle()}); return; }
@@ -749,40 +689,34 @@ $('mShare').onclick = async () => {
   $('mMsg').textContent = ok ? 'Image copied. Paste it into the WhatsApp chat with Ctrl+V and send.' : 'First press "Download", then attach it in WhatsApp.';
   window.open(isMobile ? 'https://wa.me/' : 'https://web.whatsapp.com/', '_blank');
 };
-$('txt').onclick = async () => {
+$('txt').onclick = () => {
   if(!needItems()) return;
-  const text = isMobile ? compactText() : tableText();
-  if(NATIVE){ await nativeShareFile('names-total.txt', text, false, rashanTitle()); return; }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], {type:'text/plain'}));
+  a.href = URL.createObjectURL(new Blob([tableText()], {type:'text/plain'}));
   a.download = 'names-total.txt'; a.click(); URL.revokeObjectURL(a.href);
 };
 $('copy').onclick = async () => {
   if(!needItems()) return;
-  try { await navigator.clipboard.writeText(isMobile ? compactText() : tableText()); setStatus('Table copied.'); }
+  try { await navigator.clipboard.writeText(tableText()); setStatus('Table copied.'); }
   catch(e){ setStatus('Copy not allowed here. Use Download TXT.'); }
 };
 $('print').onclick = () => {
   if(!needItems()) return;
   const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  let h = '<h2 style="margin:0 0 6px;font-size:36px">'+esc(rashanTitle())+'</h2><p style="margin:0 0 14px;font-size:20px;font-weight:700">Date: '+nowDate()+' &nbsp;&nbsp; Time: '+nowTime()+'</p><table><tr><th>✓</th><th>No</th><th>Name</th><th>Weight</th><th>Rate</th><th style="text-align:right">Total</th><th>Note</th></tr>';
+  let h = '<h2 style="margin:0 0 6px;font-size:36px">'+esc(rashanTitle())+'</h2><p style="margin:0 0 14px;font-size:20px;font-weight:700">Date: '+nowDate()+' &nbsp;&nbsp; Time: '+nowTime()+'</p><table><tr><th>✓</th><th>No</th><th>Name</th><th>Weight</th><th>Qty</th><th>Rate</th><th style="text-align:right">Total</th><th>Note</th></tr>';
   items.forEach((it,i)=>{
     const x = it.off ? ' class="x"' : '', lt = it.off ? 'text-decoration:line-through;text-decoration-color:#e11d1d;text-decoration-thickness:2px;' : '';
     const tk = it.off ? '<b style="color:#e11d1d;font-size:28px">✗</b>' : it.bought ? '<b style="color:#15803d;font-size:28px">✓</b>' : '';
-    h += '<tr><td'+x+' style="text-align:center">'+tk+'</td><td'+x+'>'+(i+1)+'</td><td'+x+' style="'+lt+'">'+esc(it.name)+'</td><td'+x+' style="'+lt+'">'+wTxt(it)+'</td><td'+x+' style="'+lt+'">'+rTxt(it)+'</td><td'+x+' style="text-align:right;'+lt+'">'+(it.value==null?'-':fmt(it.value))+'</td><td'+x+'>'+esc(it.note||'')+'</td></tr>';
+    h += '<tr><td'+x+' style="text-align:center">'+tk+'</td><td'+x+'>'+(i+1)+'</td><td'+x+' style="'+lt+'">'+esc(it.name)+'</td><td'+x+' style="'+lt+'">'+wTxt(it)+'</td><td'+x+' style="'+lt+'">'+qTxt(it)+'</td><td'+x+' style="'+lt+'">'+rTxt(it)+'</td><td'+x+' style="text-align:right;'+lt+'">'+(it.value==null?'-':fmt(it.value))+'</td><td'+x+'>'+esc(it.note||'')+'</td></tr>';
   });
-  h += '<tr><th colspan="5" style="text-align:right">Total</th><th style="text-align:right">'+fmt(total())+'</th><th></th></tr></table><p style="margin:16px 0 0;text-align:center;font-size:17px;font-weight:700">Design By Ahsan Amin :: 03329884458</p>';
+  h += '<tr><th colspan="6" style="text-align:right">Total</th><th style="text-align:right">'+fmt(total())+'</th><th></th></tr></table><p style="margin:16px 0 0;text-align:center;font-size:17px;font-weight:700">Design By Ahsan Amin :: 03329884458</p>';
   $('printArea').innerHTML = h;
-  if(NATIVE && CAP.Plugins.NativePrint){
-    setTimeout(async () => { try { await CAP.Plugins.NativePrint.print({name: rashanTitle()}); } catch(e){ setStatus('Print failed: ' + (e && e.message || e)); } }, 300);
-    return;
-  }
   window.print();
 };
 
 $('add').onclick = addItem;
 $('cancelSel').onclick = () => { selected=-1; clearFields(); updateMode(); render(); };
-['name','weight','rate','value','note'].forEach(id => $(id).addEventListener('keydown', e => { if(e.key==='Enter') addItem(); }));
+['name','weight','rate','qty','value','note'].forEach(id => $(id).addEventListener('keydown', e => { if(e.key==='Enter') addItem(); }));
 $('clear').onclick = () => { hideSugg(); decided=false; if(items.length && !confirm('All data will be deleted. Clear everything?')) return; items.length=0; save(); selected=-1; clearFields(); updateMode(); render(); setStatus('Cleared.'); };
 // ---------- Location + 10 km alarm ----------
 const LKEY = 'voiceNameCalc.loc.v1';
@@ -940,7 +874,33 @@ function onNoteChanged(){
   }, 350);
 }
 $('note').addEventListener('input', onNoteChanged);
+let rashanReq = 0, rashanTimer;
+function hideRashanSugg(){ const b = $('rashanSugg'); b.style.display = 'none'; b.innerHTML = ''; }
+$('rashan').addEventListener('input', () => {
+  clearTimeout(rashanTimer); rashanReq++;
+  const t = $('rashan').value.trim();
+  if(!t || !hasLatin(t)){ hideRashanSugg(); return; }
+  rashanTimer = setTimeout(async () => {
+    const id = ++rashanReq, box = $('rashanSugg');
+    box.style.display = 'block'; box.textContent = 'Finding Urdu…';
+    const c = await getCandidates(t);
+    if(id !== rashanReq) return;
+    box.innerHTML = '<div class="q">Write the list name in Urdu?</div>';
+    c.forEach(u => {
+      const b = document.createElement('button');
+      b.className = 'chip urdu'; b.dir = 'rtl'; b.textContent = u;
+      b.onclick = () => { $('rashan').value = u; try { localStorage.setItem(RKEY, u); } catch(e){} hideRashanSugg(); setStatus('Urdu list name selected.'); };
+      box.appendChild(b);
+    });
+    const k = document.createElement('button');
+    k.className = 'chip'; k.textContent = 'As typed: ' + t;
+    k.onclick = () => { hideRashanSugg(); setStatus('List name kept as typed.'); };
+    box.appendChild(k);
+  }, 350);
+});
 $('micNote').onclick = () => listen($('micNote'), t => { $('note').value = t; onNoteChanged(); setStatus('Note: ' + t); });
+const markUr = () => document.querySelectorAll('input[dir="auto"]').forEach(el => el.classList.toggle('ur', /[\u0600-\u06FF]/.test(el.value)));
+document.addEventListener('input', markUr); setInterval(markUr, 300); markUr();
 updateMode(); render();
 </script>
 </body>
