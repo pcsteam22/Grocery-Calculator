@@ -185,6 +185,14 @@
     .box .addrow button{width:52px !important;height:52px !important;min-width:52px;min-height:52px}
     .box #status{margin:2px 0 !important}
   }
+  /* Phone fields: room for the number and for Urdu letters */
+  @media (max-width:600px){
+    .box .cell .fld.u input{padding-right:104px;padding-left:8px}
+    .box .cell .fld select.unit{width:64px;right:38px;font-size:11px;padding:0 0 0 4px}
+    .box input[dir="auto"]{height:46px !important;min-height:46px !important;line-height:2}
+    .box input.ur{padding-top:6px !important}
+  }
+  .box button.zb{flex:none;width:34px;height:34px;padding:0;border-radius:50%;font-size:14px;background:rgba(255,255,255,.14)}
 </style>
 </head>
 <body>
@@ -195,6 +203,8 @@
     <div id="clock"></div>
     <div id="locBar" class="row">
       <div id="locInfo"></div>
+      <button class="zb" id="zOut" aria-label="Zoom out">A−</button>
+      <button class="zb" id="zIn" aria-label="Zoom in">A+</button>
       <button class="gl sm" id="locToggle" aria-label="Alarm"></button>
       <button class="gl sm" id="locEdit" data-ic="pin" aria-label="Change location" title="Change location"></button>
     </div>
@@ -1176,6 +1186,46 @@ const markUr = () => document.querySelectorAll('input[dir="auto"]').forEach(el =
 document.addEventListener('input', markUr); setInterval(markUr, 300); markUr();
 updateMode(); render();
 holdToTalk();
+</script>
+<script>
+/* Auto fit: size the entry form to this phone's screen. A− / A+ adjust it by hand. */
+(function(){
+  const box = document.querySelector('.box'), add = document.getElementById('add');
+  let user = 1, lastW = 0, H = 0;
+  try { user = parseFloat(localStorage.getItem('uiZoom')) || 1; } catch(e){}
+  /* older browsers report unzoomed positions inside a zoomed element */
+  const t = document.createElement('div');
+  t.style.cssText = 'position:absolute;width:100px;height:1px;zoom:2';
+  document.body.appendChild(t);
+  const oldZoom = t.getBoundingClientRect().width < 150;
+  t.remove();
+  function fit(){
+    const W = document.documentElement.clientWidth;
+    if (W !== lastW) { lastW = W; H = window.innerHeight; }
+    let z = 1;
+    if (Math.min(W, H) <= 600) {
+      let lo = 0.7, hi = Math.max(1, Math.min(1.3, W / 340));
+      for (let i = 0; i < 8; i++) {
+        const m = (lo + hi) / 2;
+        box.style.zoom = m;
+        const bottom = add.getBoundingClientRect().bottom * (oldZoom ? m : 1) + window.scrollY;
+        if (bottom <= H - 4) lo = m; else hi = m;
+      }
+      z = lo;
+    }
+    box.style.zoom = z * user;
+  }
+  function step(d){
+    user = Math.min(1.8, Math.max(0.7, Math.round((user + d) * 10) / 10));
+    try { localStorage.setItem('uiZoom', user); } catch(e){}
+    fit();
+  }
+  document.getElementById('zIn').onclick = () => step(0.1);
+  document.getElementById('zOut').onclick = () => step(-0.1);
+  window.addEventListener('resize', () => { if (document.documentElement.clientWidth !== lastW) fit(); });
+  window.addEventListener('load', () => { fit(); setTimeout(fit, 600); });
+  if (document.fonts) document.fonts.ready.then(fit);
+})();
 </script>
 </body>
 </html>
