@@ -574,15 +574,48 @@ function onNameChanged(){
 }
 $('name').addEventListener('input', onNameChanged);
 
+// Press and hold a mic: words are typed while you speak, release to stop
+let held = false, activeRec = null;
 function listen(btn, onResult){
   if(!SR){ setStatus('Voice is not supported here. Use Chrome or Edge, or type instead.'); return; }
-  const r = new SR();
-  r.lang = $('lang').value; r.interimResults = false;
-  btn.classList.add('on'); setStatus('Listening…');
-  r.onresult = e => onResult(e.results[0][0].transcript.trim());
-  r.onerror = e => setStatus('Voice error: '+e.error+(e.error==='not-allowed'?' (allow microphone access)':''));
-  r.onend = () => btn.classList.remove('on');
-  r.start();
+  if(activeRec) activeRec.abort();
+  let done = '', full = '';
+  const start = () => {
+    const r = activeRec = new SR();
+    r.lang = $('lang').value; r.interimResults = true; r.continuous = false;
+    r.onresult = e => {
+      if(activeRec !== r) return;
+      full = (done + ' ' + Array.from(e.results).map(x => x[0].transcript).join('')).trim();
+      onResult(full);
+    };
+    r.onerror = e => {
+      if(e.error==='no-speech' || e.error==='aborted') return;
+      held = false; setStatus('Voice error: '+e.error+(e.error==='not-allowed'?' (allow microphone access)':e.error==='network'?' (voice needs internet)':''));
+    };
+    r.onend = () => {
+      if(activeRec !== r) { btn.classList.remove('on'); return; }
+      done = full;
+      if(held){ try { start(); return; } catch(e){} }
+      activeRec = null; btn.classList.remove('on');
+    };
+    r.start();
+  };
+  btn.classList.add('on'); setStatus('Listening… keep holding');
+  start();
+}
+function holdToTalk(){
+  document.querySelectorAll('button.mic').forEach(btn => {
+    const go = btn.onclick; if(!go) return;
+    const press = () => { if(btn.disabled || held) return; held = true; go(); };
+    const release = () => { if(!held) return; held = false; if(activeRec) activeRec.stop(); };
+    btn.style.touchAction = 'none'; btn.style.userSelect = 'none'; btn.style.webkitUserSelect = 'none'; btn.style.webkitTouchCallout = 'none';
+    btn.onclick = null;
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); try { btn.setPointerCapture(e.pointerId); } catch(x){} press(); });
+    ['pointerup','pointercancel','lostpointercapture','blur'].forEach(n => btn.addEventListener(n, release));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+    btn.addEventListener('keydown', e => { if((e.key===' ' || e.key==='Enter') && !e.repeat){ e.preventDefault(); press(); } });
+    btn.addEventListener('keyup', e => { if(e.key===' ' || e.key==='Enter') release(); });
+  });
 }
 const toNumber = t => { const m = t.replace(/,/g,'').match(/-?\d+(\.\d+)?/); return m ? m[0] : ''; };
 function voiceNumber(btnId, inputId, label){
@@ -1117,6 +1150,7 @@ $('micNote').onclick = () => listen($('micNote'), t => { $('note').value = t; on
 const markUr = () => document.querySelectorAll('input[dir="auto"]').forEach(el => el.classList.toggle('ur', /[\u0600-\u06FF]/.test(el.value)));
 document.addEventListener('input', markUr); setInterval(markUr, 300); markUr();
 updateMode(); render();
+holdToTalk();
 </script>
 </body>
 </html>
