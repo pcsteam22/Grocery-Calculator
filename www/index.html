@@ -709,10 +709,18 @@ const wTxt = it => it.weight==null ? '-' : fmt(it.weight)+' '+un(it.wUnit);
 const totLbl = () => /[\u0600-\u06FF]/.test(rashanTitle()) ? 'ٹوٹل' : 'TOTAL';
 const qTxt = it => it.qty==null ? '-' : fmt(it.qty)+(it.qUnit==='none' ? '' : ' '+(it.qUnit==='g' ? 'gram' : un(it.qUnit||'pcs')));
 const rTxt = it => it.rate==null ? '-' : fmt(it.rate)+'/'+un(it.rUnit);
+// Weight(3) Qty(4) Rate(5) Total(6) are exported only if at least one item has that value
+function keepCols(){
+  const f = {3:'weight', 4:'qty', 5:'rate', 6:'value'};
+  return [0,1,2,3,4,5,6,7].filter(i => !f[i] || items.some(x => x[f[i]] != null));
+}
 function tableText(mode){   // mode 'wa' = WhatsApp (isolates); otherwise TXT/Copy (LRM)
   const rows = items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), qTxt(it), rTxt(it), (it.value==null ? '-' : fmt(it.value)) + (it.off ? ' (U)' : ''), it.note || '']);
   const head = ['✓','No','Name','Weight','Qty','Rate','Total','Note'];
   const all = [head, ...rows, ['', '', '', '', '', totLbl(), fmt(total()), '']];
+  const keep = keepCols(), hasT = keep.includes(6), lc = hasT ? keep[keep.indexOf(6)-1] : -1;
+  const totRow = ['', '', '', '', '', '', fmt(total()), '']; if(hasT) totRow[lc] = totLbl();
+  all.pop(); if(hasT) all.push(totRow);
   const w = [0,1,2,3,4,5,6,7].map(c => Math.max(...all.map(r => r[c].length)));
   // Urdu (right-to-left) text makes numbers jump columns in plain-text viewers.
   // Invisible left-to-right marks (LRM) around Urdu cells keep every column in place.
@@ -722,9 +730,9 @@ function tableText(mode){   // mode 'wa' = WhatsApp (isolates); otherwise TXT/Co
     const t = rtl.test(c) ? (mode==='wa' ? FSI + c + PDI : LRM + c + LRM) : c;
     return (k===6 || (k===5 && c===totLbl())) ? pad + t : t + pad;
   };
-  const line = r => '| ' + r.map(cell).join(' | ') + ' |';
-  const sep = '+-' + w.map(n=>'-'.repeat(n)).join('-+-') + '-+';
-  return [rashanTitle(), 'Date: '+nowDate(), 'Time: '+nowTime(), sep, line(head), sep, ...rows.map(line), sep, line(['', '', '', '', '', totLbl(), fmt(total()), '']), sep, ...(items.some(x=>x.off) ? ['(U) / ✗ = struck out, not included in total'] : []), 'Design By Ahsan Amin :: 03329884458'].map(l => mode==='wa' ? l : LRM + l).join('\n');
+  const line = r => '| ' + keep.map(k => cell(r[k], k)).join(' | ') + ' |';
+  const sep = '+-' + keep.map(k=>'-'.repeat(w[k])).join('-+-') + '-+';
+  return [rashanTitle(), 'Date: '+nowDate(), 'Time: '+nowTime(), sep, line(head), sep, ...rows.map(line), sep, ...(hasT ? [line(totRow), sep] : []), ...(items.some(x=>x.off) ? ['(U) / ✗ = struck out, not included in total'] : []), 'Design By Ahsan Amin :: 03329884458'].map(l => mode==='wa' ? l : LRM + l).join('\n');
 }
 function needItems(){ if(!items.length){ setStatus('Add at least one name first.'); return false; } return true; }
 
@@ -749,10 +757,10 @@ function compactText(){
   items.forEach((it,i) => {
     const parts = [it.weight==null ? '' : wTxt(it), it.qty==null ? '' : qTxt(it), it.rate==null ? '' : rTxt(it)].filter(Boolean).join(' × ');
     L.push((i+1) + '. ' + iso(it.name) + (it.off ? ' ✗' : it.bought ? ' ✓' : ''));
-    L.push('    ' + (parts ? parts + ' = ' : '') + (it.value==null ? '-' : fmt(it.value)) + (it.off ? ' (U)' : ''));
+    if(parts || it.value!=null) L.push('    ' + [parts, it.value==null ? '' : fmt(it.value) + (it.off ? ' (U)' : '')].filter(Boolean).join(' = '));
     if(it.note) L.push('    Note: ' + iso(it.note));
   });
-  L.push(line, 'TOTAL: ' + fmt(total()));
+  L.push(line); if(keepCols().includes(6)) L.push('TOTAL: ' + fmt(total()));
   if(items.some(x=>x.off)) L.push('(U) / ✗ = struck out, not included in total');
   L.push('Design By Ahsan Amin :: 03329884458');
   return L.join('\n');
@@ -769,10 +777,12 @@ $('wa').onclick = async () => {
 
 // Image version: draws the table as a picture (Urdu and columns always look right)
 function tableCanvas(){
-  const cols = [{h:'✓',w:44},{h:'No',w:44},{h:'Name',w:180},{h:'Weight',w:120},{h:'Qty',w:100},{h:'Rate',w:120},{h:'Total',w:110},{h:'Note',w:160}];
+  const keep = keepCols(), hasT = keep.includes(6), lc = hasT ? keep[keep.indexOf(6)-1] : -1;
+  const allCols = [{h:'✓',w:44},{h:'No',w:44},{h:'Name',w:180},{h:'Weight',w:120},{h:'Qty',w:100},{h:'Rate',w:120},{h:'Total',w:110},{h:'Note',w:160}];
+  const cols = keep.map(i => allCols[i]);
   const TW = cols.reduce((a,c)=>a+c.w, 0), pad = 20, rowH = 64, S = 3, topH = 140;
   const anyOff = items.some(x=>x.off);
-  const W = TW + pad*2, H = pad*2 + topH + rowH*(items.length+2) + (anyOff ? 36 : 0) + 44;
+  const W = TW + pad*2, H = pad*2 + topH + rowH*(items.length+(hasT?2:1)) + (anyOff ? 36 : 0) + 44;
   const cv = document.createElement('canvas'); cv.width = W*S; cv.height = H*S;
   const g = cv.getContext('2d'); g.scale(S,S);
   const rtl = /[\u0590-\u08FF]/;
@@ -786,20 +796,22 @@ function tableCanvas(){
   };
   put(rashanTitle(), pad-8, pad+50, TW+16, false, 'bold 34px UrduNastaliq, Arial');
   put('Date: '+nowDate()+'     Time: '+nowTime(), pad-8, pad+112, TW+16, false, 'bold 20px UrduNastaliq, Arial', '#222');
-  const rows = [cols.map(c=>c.h),
+  const rows = [allCols.map(c=>c.h),
     ...items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), qTxt(it), rTxt(it), it.value==null ? '-' : fmt(it.value), it.note || '']),
-    ['', '', '', '', '', totLbl(), fmt(total()), '']];
+    ];
+  if(hasT){ const t = ['', '', '', '', '', '', fmt(total()), '']; t[lc] = totLbl(); rows.push(t); }
   rows.forEach((r,ri) => {
-    const y = pad + topH + ri*rowH, isHead = ri===0, isTot = ri===rows.length-1;
+    const y = pad + topH + ri*rowH, isHead = ri===0, isTot = hasT && ri===rows.length-1;
     const off = !isHead && !isTot && items[ri-1].off;
     const bought = !isHead && !isTot && items[ri-1].bought;
     let x = pad;
-    r.forEach((cell,ci) => {
+    keep.forEach((ci,k) => {
+      const cell = r[ci], cw = cols[k].w;
       g.fillStyle = isHead ? '#e9e9ef' : isTot ? '#f3f3f3' : bought ? '#e6f6ea' : '#fff';
-      g.fillRect(x, y, cols[ci].w, rowH);
-      g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x+.5, y+.5, cols[ci].w-1, rowH-1);
-      put(cell, x, y+rowH/2, cols[ci].w, ci===6 || (isTot && ci===5), 'bold 23px UrduNastaliq, Arial', (ci===0 && cell==='✗') ? '#e11d1d' : off ? '#777' : (ci===0 && cell==='✓' && !isHead ? '#15803d' : '#000'));
-      x += cols[ci].w;
+      g.fillRect(x, y, cw, rowH);
+      g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x+.5, y+.5, cw-1, rowH-1);
+      put(cell, x, y+rowH/2, cw, ci===6 || (isTot && ci===lc), 'bold 23px UrduNastaliq, Arial', (ci===0 && cell==='✗') ? '#e11d1d' : off ? '#777' : (ci===0 && cell==='✓' && !isHead ? '#15803d' : '#000'));
+      x += cw;
     });
     if(off){ g.strokeStyle = '#e11d1d'; g.lineWidth = 2; g.beginPath(); g.moveTo(pad, y+rowH/2); g.lineTo(pad+TW, y+rowH/2); g.stroke(); }
   });
@@ -874,6 +886,9 @@ $('print').onclick = () => {
   });
   h += '<tr><th colspan="6" style="text-align:right">Total</th><th style="text-align:right">'+fmt(total())+'</th><th></th></tr></table><p style="margin:16px 0 0;text-align:center;font-size:17px;font-weight:700">Design By Ahsan Amin :: 03329884458</p>';
   $('printArea').innerHTML = h;
+  const keep = keepCols(), trs = [...$('printArea').querySelectorAll('tr')], last = trs.pop();
+  trs.forEach(tr => [...tr.children].forEach((c,i) => { if(!keep.includes(i)) c.remove(); }));
+  if(keep.includes(6)) last.children[0].colSpan = keep.indexOf(6); else last.remove();
   if(NATIVE && CAP.Plugins.NativePrint){
     setTimeout(async () => { try { await CAP.Plugins.NativePrint.print({name: rashanTitle()}); } catch(e){ setStatus('Print failed: ' + (e && e.message || e)); } }, 300);
     return;
