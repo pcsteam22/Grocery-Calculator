@@ -175,7 +175,7 @@
     </div>
     <div id="locPanel">
       <div class="row">
-        <input id="locQ" dir="auto" placeholder="Place name, lat,lng or Google Maps link">
+        <input id="locQ" dir="auto" placeholder="Place name, Plus Code or lat,lng">
         <button class="gl sm" id="locFind" data-ic="search" aria-label="Search" title="Search"></button>
         <button class="gl sm" id="locMe" aria-label="Home location" title="Home location" style="font-size:20px">🏠</button>
       </div>
@@ -815,6 +815,8 @@ $('locFind').onclick = async () => {
     try { localStorage.setItem(RDKEY, q); } catch(e){}
     $('locQ').value = ''; $('locRes').textContent = 'Your link reader is saved. Now paste a Google Maps link.'; return;
   }
+  const plus = q.match(/(?:^|\s)([23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})(?=[\s,]|$),?\s*(.*)/i);
+  if(plus){ usePlusCode(plus[1].toUpperCase(), plus[2].trim()); return; }
   const link = (q.match(/https?:\/\/[^\s]+/i) || [])[0];
   if(link){ useMapLink(link); return; }
   const c = parseCoords(q);
@@ -846,6 +848,45 @@ function placeName(u){
   const m = u.match(/\/maps\/place\/([^\/@?]+)/);
   if(!m) return 'Map location';
   try { const n = decodeURIComponent(m[1].replace(/\+/g, ' ')); return parseCoords(n) ? 'Map location' : n; } catch(e){ return 'Map location'; }
+}
+// Plus Code from Google Maps, e.g. "2G8F+XX Peshawar"
+const PD = '23456789CFGHJMPQRVWX';
+function decodePlus(code){
+  const d = code.replace('+', '');
+  let lat = -90, lng = -180, res = 400, h, w;
+  for(let i = 0; i < 10 && i < d.length; i += 2){ res /= 20; lat += PD.indexOf(d[i]) * res; lng += PD.indexOf(d[i+1]) * res; }
+  h = w = res;
+  if(d.length > 10){ h /= 5; w /= 4; const n = PD.indexOf(d[10]); lat += Math.floor(n/4) * h; lng += (n%4) * w; }
+  return [lat + h/2, lng + w/2];
+}
+// A short code needs a nearby point to complete it
+function fullPlus(code, lat, lng){
+  const pad = 8 - code.indexOf('+');
+  if(pad <= 0) return decodePlus(code);
+  let a = lat + 90, o = lng + 180, res = 20, head = '';
+  for(let i = 0; i < pad; i += 2){
+    const x = Math.floor(a / res), y = Math.floor(o / res);
+    head += PD[x] + PD[y]; a -= x * res; o -= y * res; res /= 20;
+  }
+  const size = Math.pow(20, 2 - pad/2), c = decodePlus(head + code);
+  if(c[0] - lat > size/2) c[0] -= size; else if(lat - c[0] > size/2) c[0] += size;
+  if(c[1] - lng > size/2) c[1] -= size; else if(lng - c[1] > size/2) c[1] += size;
+  return c;
+}
+async function usePlusCode(code, area){
+  let ref = null;
+  $('locRes').textContent = 'Reading Plus Code…';
+  if(area && code.indexOf('+') < 8){
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(area));
+      const j = await r.json();
+      if(j.length) ref = [+j[0].lat, +j[0].lon];
+    } catch(e){}
+  }
+  ref = ref || (home && [home.lat, home.lng]) || (loc && [loc.lat, loc.lng]);
+  if(!ref && code.indexOf('+') < 8){ $('locRes').textContent = 'Add the city name after the code, e.g. ' + code + ' Peshawar'; return; }
+  const c = ref ? fullPlus(code, ref[0], ref[1]) : decodePlus(code);
+  setLoc(code, c[0], c[1]);
 }
 const RDKEY = 'voiceNameCalc.reader.v1';
 // Short links (maps.app.goo.gl) cannot be opened by a page itself, so a public relay follows them
