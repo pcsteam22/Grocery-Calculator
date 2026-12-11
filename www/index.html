@@ -799,14 +799,14 @@ function setLoc(name, lat, lng){
     try { localStorage.setItem(HKEY, JSON.stringify(home)); } catch(e){}
   }
   loc = Object.assign(loc || {on:false}, {name, lat, lng, km: numOrNull($('locKm').value) || 10});
-  delete loc.place; loc.name = $('locName').value.trim() || name; name = loc.name; $('locName').value = ''; $('locQ').value = '';
+  stopAlarm(); delete loc.place; delete loc.wasOutside; loc.name = $('locName').value.trim() || name; name = loc.name; $('locName').value = ''; $('locQ').value = '';
   places = places.filter(x => x.name !== name); places.unshift({name, lat, lng}); savePlaces(); showPlaces();
   saveLoc(); findPlace(); $('locRes').innerHTML = ''; $('locPanel').style.display = 'none'; lastDist = null; fired = false; updateLocUI(); render();
   if(loc.on) startWatch();
   setStatus('Location set: ' + name);
 }
 $('locEdit').onclick = () => { const q = $('locPanel'); q.style.display = q.style.display==='block' ? 'none' : 'block'; };
-$('locKm').addEventListener('change', () => { if(loc){ loc.km = numOrNull($('locKm').value) || 10; saveLoc(); fired = false; render(); } });
+$('locKm').addEventListener('change', () => { if(loc){ loc.km = numOrNull($('locKm').value) || 10; delete loc.wasOutside; stopAlarm(); saveLoc(); fired = false; render(); } });
 document.querySelectorAll('[data-km]').forEach(b => b.onclick = () => { $('locKm').value = b.dataset.km; $('locKm').dispatchEvent(new Event('change')); setStatus('Alarm distance: ' + b.dataset.km + ' km'); });
 
 $('locFind').onclick = async () => {
@@ -990,7 +990,7 @@ $('locQ').addEventListener('keydown', e => { if(e.key==='Enter') $('locFind').cl
 $('locClear').onclick = () => { pickingHome = false; stopWatch(); stopAlarm(); loc = null; try{ localStorage.removeItem(LKEY); }catch(e){} lastDist = null; $('locQ').value=''; $('locRes').innerHTML=''; updateLocUI(); render(); };
 $('locToggle').onclick = () => {
   if(!loc){ setStatus('Choose a location first.'); return; }
-  loc.on = !loc.on; saveLoc();
+  loc.on = !loc.on; delete loc.wasOutside; saveLoc();
   if(loc.on){
     unlockAudio();
     try { if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); } catch(e){}
@@ -1020,8 +1020,12 @@ function onPos(p){
   lastDist = d; updateLocUI();
   if(isNear() !== wasNear) render();
   const lim = loc.km || 10;
-  if(d <= lim){ if(!fired){ fired = true; triggerAlarm(d); } }
-  else if(d > lim + 1){ fired = false; }
+  // Ring only on arriving: the phone must first have been outside the distance
+  if(d <= lim){
+    if(loc.wasOutside && !fired){ fired = true; loc.wasOutside = false; saveLoc(); triggerAlarm(d); }
+    else if(!loc.wasOutside && !fired){ fired = true; setStatus('You are already near ' + loc.name + '. No beep now.'); }
+  }
+  else if(p.coords.accuracy < lim * 1000){ fired = false; if(!loc.wasOutside){ loc.wasOutside = true; saveLoc(); } }
 }
 
 function unlockAudio(){
