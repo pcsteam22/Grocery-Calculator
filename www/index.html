@@ -180,6 +180,8 @@
         <button class="gl sm" id="locMe" aria-label="Home location" title="Home location" style="font-size:20px">🏠</button>
       </div>
       <input id="locName" dir="auto" placeholder="Location name (optional), e.g. Home, Shop" style="margin-top:8px;width:100%;box-sizing:border-box">
+      <button class="chip" id="locMap">🗺️ Choose on map</button>
+      <button class="chip" id="locHere">📍 I am here: save this place</button>
       <div id="locRes"></div>
       <div id="locSaved"></div>
       <div class="row" style="margin-top:8px">
@@ -266,6 +268,16 @@
   </div>
 </div>
 <div id="printArea"></div>
+<div id="mapModal" style="position:fixed;inset:0;z-index:60;display:none;flex-direction:column;background:#111a33">
+  <div style="position:relative;flex:1">
+    <div id="mapBox" style="position:absolute;inset:0"></div>
+    <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);font-size:36px;z-index:1000;pointer-events:none">📍</div>
+  </div>
+  <div style="display:flex;gap:8px;padding:10px">
+    <button class="chip" id="mapSave" style="flex:1">✔ Save this place</button>
+    <button class="chip" id="mapClose">✕ Close</button>
+  </div>
+</div>
 <div id="alarmModal">
   <div class="mbox">
     <h1><i data-ic="bell"></i>Location is near!</h1>
@@ -897,6 +909,42 @@ $('locEdit').addEventListener('click', () => {
   }
 });
 $('locQ').addEventListener('paste', () => setTimeout(() => { if(/https?:\/\//i.test($('locQ').value)) $('locFind').click(); }, 0));
+$('locHere').onclick = () => {
+  if(!navigator.geolocation){ setStatus('Location is not supported in this browser.'); return; }
+  setStatus('Getting location…');
+  navigator.geolocation.getCurrentPosition(
+    p => { pickingHome = false; setLoc('Place ' + (places.length + 1), p.coords.latitude, p.coords.longitude); },
+    e => setStatus('Could not get location: ' + e.message + ' (allow permission)'),
+    {enableHighAccuracy:true, timeout:20000, maximumAge:0});
+};
+// In-app map: move it until the pin sits on the place, then save
+let map = null;
+const LEAF = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet';
+function loadLeaflet(){
+  if(window.L) return Promise.resolve();
+  return new Promise((ok, no) => {
+    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = LEAF + '.min.css'; document.head.appendChild(c);
+    const j = document.createElement('script'); j.src = LEAF + '.min.js'; j.onload = ok; j.onerror = () => { j.remove(); no(); }; document.head.appendChild(j);
+  });
+}
+$('locMap').onclick = async () => {
+  try { await loadLeaflet(); } catch(e){ setStatus('The map needs internet.'); return; }
+  $('mapModal').style.display = 'flex';
+  const first = !map;
+  if(first){
+    map = L.map('mapBox').setView([34.0151, 71.5249], 13);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Tiles &copy; Esri'}).addTo(map);
+  }
+  map.invalidateSize();
+  if(loc) map.setView([loc.lat, loc.lng], 16);
+  else if(first && navigator.geolocation) navigator.geolocation.getCurrentPosition(p => map.setView([p.coords.latitude, p.coords.longitude], 16), () => {});
+};
+$('mapClose').onclick = () => { $('mapModal').style.display = 'none'; };
+$('mapSave').onclick = () => {
+  const c = map.getCenter().wrap();
+  $('mapModal').style.display = 'none';
+  setLoc('Place ' + (places.length + 1), c.lat, c.lng);
+};
 $('locQ').addEventListener('keydown', e => { if(e.key==='Enter') $('locFind').click(); });
 $('locClear').onclick = () => { pickingHome = false; stopWatch(); stopAlarm(); loc = null; try{ localStorage.removeItem(LKEY); }catch(e){} lastDist = null; $('locQ').value=''; $('locRes').innerHTML=''; updateLocUI(); render(); };
 $('locToggle').onclick = () => {
