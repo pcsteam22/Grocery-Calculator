@@ -209,11 +209,11 @@
   <div class="grid2">
     <div class="cell">
       <div class="lbl"><label>Weight</label></div>
-      <div class="fld u"><input id="weight" type="number" step="any" inputmode="decimal" placeholder="2"><select id="wUnit" class="unit"><option value="kg">kg</option><option value="g">g</option><option value="mg">mg</option><option value="pao">pao</option><option value="sair">sair</option><option value="sawasair">sawa sair</option><option value="adhpao">adh pao</option></select><button class="gl mic in" id="micW" data-ic="mic" aria-label="Speak weight"></button></div>
+      <div class="fld u"><input id="weight" type="number" step="any" inputmode="decimal" placeholder="2"><select id="wUnit" class="unit"><option value="kg">kg</option><option value="halfkg">half kg</option><option value="g">g</option><option value="mg">mg</option><option value="pao">pao</option><option value="sair">sair</option><option value="sawasair">sawa sair</option><option value="adhpao">adh pao</option></select><button class="gl mic in" id="micW" data-ic="mic" aria-label="Speak weight"></button></div>
     </div>
     <div class="cell">
       <div class="lbl"><label>Rate</label></div>
-      <div class="fld u"><input id="rate" type="number" step="any" inputmode="decimal" placeholder="300"><select id="rUnit" class="unit"><option value="kg">per kg</option><option value="g">per g</option><option value="mg">per mg</option><option value="pao">per pao</option><option value="sair">per sair</option><option value="sawasair">per sawa sair</option><option value="adhpao">per adh pao</option><option value="pc">per piece</option><option value="dz">per darjan</option></select><button class="gl mic in" id="micR" data-ic="mic" aria-label="Speak rate"></button></div>
+      <div class="fld u"><input id="rate" type="number" step="any" inputmode="decimal" placeholder="300"><select id="rUnit" class="unit"><option value="kg">per kg</option><option value="halfkg">per half kg</option><option value="g">per g</option><option value="mg">per mg</option><option value="pao">per pao</option><option value="sair">per sair</option><option value="sawasair">per sawa sair</option><option value="adhpao">per adh pao</option><option value="pc">per piece</option><option value="dz">per darjan</option></select><button class="gl mic in" id="micR" data-ic="mic" aria-label="Speak rate"></button></div>
     </div>
     <div class="cell">
       <div class="lbl"><label>Quantity</label></div>
@@ -329,8 +329,8 @@ function sortItems(){
 sortItems();
 let selected = -1;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const TO_KG = {kg:1, g:0.001, mg:0.000001, pao:0.25, sair:1, sawasair:1.25, adhpao:0.125};
-const UNAME = {sawasair:'sawa sair', adhpao:'adh pao', pc:'piece', dz:'darjan', dozen:'darjan'};
+const TO_KG = {kg:1, g:0.001, mg:0.000001, pao:0.25, sair:1, sawasair:1.25, adhpao:0.125, halfkg:0.5};
+const UNAME = {sawasair:'sawa sair', adhpao:'adh pao', halfkg:'half kg', pc:'piece', dz:'darjan', dozen:'darjan'};
 const un = u => UNAME[u] || u || 'kg';   // 1 pao = 250 g (quarter kg)
 
 let toastTimer;
