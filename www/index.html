@@ -175,16 +175,19 @@
     </div>
     <div id="locPanel">
       <div class="row">
-        <input id="locQ" dir="auto" placeholder="Market / city name or lat,lng">
+        <input id="locQ" dir="auto" placeholder="Place name, lat,lng or Google Maps link">
         <button class="gl sm" id="locFind" data-ic="search" aria-label="Search" title="Search"></button>
-        <button class="gl sm" id="locMe" data-ic="pin" aria-label="My location" title="Use my current location"></button>
+        <button class="gl sm" id="locMe" aria-label="Home location" title="Home location" style="font-size:20px">🏠</button>
       </div>
+      <input id="locName" dir="auto" placeholder="Location name (optional), e.g. Home, Shop" style="margin-top:8px;width:100%;box-sizing:border-box">
       <div id="locRes"></div>
+      <div id="locSaved"></div>
       <div class="row" style="margin-top:8px">
         <span style="font-size:12px;color:var(--muted);white-space:nowrap">Alarm before (km)</span>
         <input id="locKm" type="number" value="10" min="0.5" step="any" inputmode="decimal">
         <button class="gl sm" id="locClear" data-ic="x" aria-label="Remove location" title="Remove location"></button>
       </div>
+      <div style="margin-top:6px"><button class="chip" data-km="2">2 km</button><button class="chip" data-km="5">5 km</button><button class="chip" data-km="10">10 km</button></div>
     </div>
   </div>
   <div class="hrow">
@@ -274,6 +277,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
+window.addEventListener('error', e => { try { setStatus('Error: ' + e.message + ' (line ' + e.lineno + ')'); } catch(x){ alert('Error: ' + e.message); } });
 const ICONS = {
  mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
  plus:'<path d="M12 5v14M5 12h14"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
@@ -348,7 +352,7 @@ function render(){
   else {
     let h = '<table><thead><tr><th>✓</th><th>#</th><th>Name</th><th>Weight</th><th>Qty</th><th>Rate</th><th class="v">Total</th><th></th></tr></thead><tbody>';
     items.forEach((it,i)=>{
-      h += '<tr class="item'+(i===selected?' sel':'')+(it.off?' off':'')+(it.bought?' bought':'')+(!it.bought&&!it.off&&it.value==null?' blink':'')+'" data-i="'+i+'"><td class="tk">'+(it.off?'<span class="xm">✗</span>':'<input type="checkbox" data-bought="'+i+'" title="Bought"'+(it.bought?' checked':'')+'>')+'</td><td>'+(i+1)+'</td><td class="nm"></td>'+
+      h += '<tr class="item'+(i===selected?' sel':'')+(it.off?' off':'')+(it.bought?' bought':'')+(isNear()&&!it.bought&&!it.off&&it.value==null?' blink':'')+'" data-i="'+i+'"><td class="tk">'+(it.off?'<span class="xm">✗</span>':'<input type="checkbox" data-bought="'+i+'" title="Bought"'+(it.bought?' checked':'')+'>')+'</td><td>'+(i+1)+'</td><td class="nm"></td>'+
            '<td>'+(it.weight==null?'-':fmt(it.weight)+' '+un(it.wUnit))+'</td>'+
            '<td>'+qTxt(it)+'</td>'+
            '<td>'+(it.rate==null?'-':fmt(it.rate)+'/'+un(it.rUnit))+'</td>'+
@@ -376,6 +380,8 @@ function render(){
   }
   $('total').textContent = fmt(total());
 }
+
+function isNear(){ try { return !!(loc && loc.on && lastDist!=null && lastDist <= (loc.km || 10)); } catch(e){ return false; } }
 
 function updateMode(){
   const sel = selected>=0;
@@ -586,12 +592,13 @@ $('micBoth').onclick = () => listen($('micBoth'), t => {
 
 // ---------- Table text (WhatsApp / TXT / copy) ----------
 const wTxt = it => it.weight==null ? '-' : fmt(it.weight)+' '+un(it.wUnit);
+const totLbl = () => /[\u0600-\u06FF]/.test(rashanTitle()) ? 'ٹوٹل' : 'TOTAL';
 const qTxt = it => it.qty==null ? '-' : fmt(it.qty)+' '+(it.qUnit==='g' ? 'gram' : un(it.qUnit||'pcs'));
 const rTxt = it => it.rate==null ? '-' : fmt(it.rate)+'/'+un(it.rUnit);
 function tableText(mode){   // mode 'wa' = WhatsApp (isolates); otherwise TXT/Copy (LRM)
   const rows = items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), qTxt(it), rTxt(it), (it.value==null ? '-' : fmt(it.value)) + (it.off ? ' (U)' : ''), it.note || '']);
   const head = ['✓','No','Name','Weight','Qty','Rate','Total','Note'];
-  const all = [head, ...rows, ['', '', 'TOTAL', '', '', '', fmt(total()), '']];
+  const all = [head, ...rows, ['', '', '', '', '', totLbl(), fmt(total()), '']];
   const w = [0,1,2,3,4,5,6,7].map(c => Math.max(...all.map(r => r[c].length)));
   // Urdu (right-to-left) text makes numbers jump columns in plain-text viewers.
   // Invisible left-to-right marks (LRM) around Urdu cells keep every column in place.
@@ -599,11 +606,11 @@ function tableText(mode){   // mode 'wa' = WhatsApp (isolates); otherwise TXT/Co
   const cell = (c,k) => {
     const pad = ' '.repeat(Math.max(0, w[k]-c.length));
     const t = rtl.test(c) ? (mode==='wa' ? FSI + c + PDI : LRM + c + LRM) : c;
-    return k===6 ? pad + t : t + pad;
+    return (k===6 || (k===5 && c===totLbl())) ? pad + t : t + pad;
   };
   const line = r => '| ' + r.map(cell).join(' | ') + ' |';
   const sep = '+-' + w.map(n=>'-'.repeat(n)).join('-+-') + '-+';
-  return [rashanTitle(), 'Date: '+nowDate(), 'Time: '+nowTime(), sep, line(head), sep, ...rows.map(line), sep, line(['', '', 'TOTAL', '', '', '', fmt(total()), '']), sep, ...(items.some(x=>x.off) ? ['(U) / ✗ = struck out, not included in total'] : []), 'Design By Ahsan Amin :: 03329884458'].map(l => mode==='wa' ? l : LRM + l).join('\n');
+  return [rashanTitle(), 'Date: '+nowDate(), 'Time: '+nowTime(), sep, line(head), sep, ...rows.map(line), sep, line(['', '', '', '', '', totLbl(), fmt(total()), '']), sep, ...(items.some(x=>x.off) ? ['(U) / ✗ = struck out, not included in total'] : []), 'Design By Ahsan Amin :: 03329884458'].map(l => mode==='wa' ? l : LRM + l).join('\n');
 }
 function needItems(){ if(!items.length){ setStatus('Add at least one name first.'); return false; } return true; }
 
@@ -619,7 +626,7 @@ $('wa').onclick = async () => {
 // Image version: draws the table as a picture (Urdu and columns always look right)
 function tableCanvas(){
   const cols = [{h:'✓',w:44},{h:'No',w:44},{h:'Name',w:180},{h:'Weight',w:120},{h:'Qty',w:100},{h:'Rate',w:120},{h:'Total',w:110},{h:'Note',w:160}];
-  const TW = cols.reduce((a,c)=>a+c.w, 0), pad = 20, rowH = 56, S = 3, topH = 100;
+  const TW = cols.reduce((a,c)=>a+c.w, 0), pad = 20, rowH = 64, S = 3, topH = 140;
   const anyOff = items.some(x=>x.off);
   const W = TW + pad*2, H = pad*2 + topH + rowH*(items.length+2) + (anyOff ? 36 : 0) + 44;
   const cv = document.createElement('canvas'); cv.width = W*S; cv.height = H*S;
@@ -631,13 +638,13 @@ function tableCanvas(){
     const isR = rtl.test(str), r = right || isR;
     g.font = font; g.fillStyle = color || '#000';
     g.direction = isR ? 'rtl' : 'ltr'; g.textAlign = r ? 'right' : 'left';
-    g.fillText(str, r ? x+w-8 : x+8, y, w-16);
+    g.fillText(str, r ? x+w-12 : x+8, y + (isR ? 4 : 0), w-20);
   };
-  put(rashanTitle(), pad-8, pad+22, TW+16, false, 'bold 34px UrduNastaliq, Arial');
-  put('Date: '+nowDate()+'     Time: '+nowTime(), pad-8, pad+72, TW+16, false, 'bold 20px UrduNastaliq, Arial', '#222');
+  put(rashanTitle(), pad-8, pad+50, TW+16, false, 'bold 34px UrduNastaliq, Arial');
+  put('Date: '+nowDate()+'     Time: '+nowTime(), pad-8, pad+112, TW+16, false, 'bold 20px UrduNastaliq, Arial', '#222');
   const rows = [cols.map(c=>c.h),
     ...items.map((it,i)=>[it.off ? '✗' : it.bought ? '✓' : '', String(i+1), it.name, wTxt(it), qTxt(it), rTxt(it), it.value==null ? '-' : fmt(it.value), it.note || '']),
-    ['', '', 'TOTAL', '', '', '', fmt(total()), '']];
+    ['', '', '', '', '', totLbl(), fmt(total()), '']];
   rows.forEach((r,ri) => {
     const y = pad + topH + ri*rowH, isHead = ri===0, isTot = ri===rows.length-1;
     const off = !isHead && !isTot && items[ri-1].off;
@@ -647,7 +654,7 @@ function tableCanvas(){
       g.fillStyle = isHead ? '#e9e9ef' : isTot ? '#f3f3f3' : bought ? '#e6f6ea' : '#fff';
       g.fillRect(x, y, cols[ci].w, rowH);
       g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x+.5, y+.5, cols[ci].w-1, rowH-1);
-      put(cell, x, y+rowH/2, cols[ci].w, ci===6, 'bold 23px UrduNastaliq, Arial', (ci===0 && cell==='✗') ? '#e11d1d' : off ? '#777' : (ci===0 && cell==='✓' && !isHead ? '#15803d' : '#000'));
+      put(cell, x, y+rowH/2, cols[ci].w, ci===6 || (isTot && ci===5), 'bold 23px UrduNastaliq, Arial', (ci===0 && cell==='✗') ? '#e11d1d' : off ? '#777' : (ci===0 && cell==='✓' && !isHead ? '#15803d' : '#000'));
       x += cols[ci].w;
     });
     if(off){ g.strokeStyle = '#e11d1d'; g.lineWidth = 2; g.beginPath(); g.moveTo(pad, y+rowH/2); g.lineTo(pad+TW, y+rowH/2); g.stroke(); }
@@ -739,25 +746,67 @@ function updateLocUI(){
     let t = '📍 ' + loc.name;
     if(loc.on) t += lastDist==null ? ' • finding your location…' : ' • ' + (Math.round(lastDist*10)/10) + ' km away';
     else t += ' • alarm off';
-    info.textContent = t; info.dir = 'auto';
+    info.textContent = t + '\n' + (loc.place || loc.lat.toFixed(5) + ', ' + loc.lng.toFixed(5)); info.style.whiteSpace = 'pre-line'; info.dir = 'auto';
   }
   $('locToggle').innerHTML = ico('bell');
   $('locToggle').className = 'gl sm' + (loc && loc.on ? ' on' : '');
   $('locToggle').title = loc && loc.on ? 'Alarm ON (tap to turn off)' : 'Turn alarm ON';
 }
+const HKEY = 'voiceNameCalc.home.v1';
+let home = null, pickingHome = false;
+try { home = JSON.parse(localStorage.getItem(HKEY)) || null; } catch(e){}
+// Look up the real area name of the chosen point (needs internet)
+async function findPlace(){
+  const t = loc;
+  if(!t || t.place) return;
+  const lat = t.lat, lng = t.lng;
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&lat=' + lat + '&lon=' + lng);
+    const j = await r.json();
+    if(j.display_name && loc === t && t.lat === lat && t.lng === lng){ t.place = j.display_name; saveLoc(); updateLocUI(); }
+  } catch(e){}
+}
+const PKEY = 'voiceNameCalc.places.v1';
+let places = [];
+try { const d = JSON.parse(localStorage.getItem(PKEY)); if(Array.isArray(d)) places = d; } catch(e){}
+function savePlaces(){ try { localStorage.setItem(PKEY, JSON.stringify(places)); } catch(e){} }
+function showPlaces(){
+  const box = $('locSaved'); box.innerHTML = '';
+  places.forEach((x, i) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.dir = 'auto'; b.textContent = '📌 ' + x.name;
+    b.onclick = () => { pickingHome = false; $('locName').value = ''; setLoc(x.name, x.lat, x.lng); if(!loc.on) $('locToggle').click(); };
+    const d = document.createElement('button'); d.className = 'chip'; d.textContent = '✕'; d.title = 'Delete ' + x.name;
+    d.onclick = () => { if(confirm('Delete saved place "' + x.name + '"?')){ places.splice(i, 1); savePlaces(); showPlaces(); } };
+    const row = document.createElement('div'); row.append(b, d); box.appendChild(row);
+  });
+}
 function setLoc(name, lat, lng){
+  if(!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)){ setStatus('Wrong lat,lng. Please check it.'); return; }
+  if(pickingHome){
+    pickingHome = false; name = $('locName').value.trim() || 'Home'; home = {lat, lng, name};
+    try { localStorage.setItem(HKEY, JSON.stringify(home)); } catch(e){}
+  }
   loc = Object.assign(loc || {on:false}, {name, lat, lng, km: numOrNull($('locKm').value) || 10});
-  saveLoc(); $('locRes').innerHTML = ''; $('locPanel').style.display = 'none'; lastDist = null; fired = false; updateLocUI();
+  delete loc.place; loc.name = $('locName').value.trim() || name; name = loc.name; $('locName').value = ''; $('locQ').value = '';
+  places = places.filter(x => x.name !== name); places.unshift({name, lat, lng}); savePlaces(); showPlaces();
+  saveLoc(); findPlace(); $('locRes').innerHTML = ''; $('locPanel').style.display = 'none'; lastDist = null; fired = false; updateLocUI(); render();
   if(loc.on) startWatch();
   setStatus('Location set: ' + name);
 }
 $('locEdit').onclick = () => { const q = $('locPanel'); q.style.display = q.style.display==='block' ? 'none' : 'block'; };
-$('locKm').addEventListener('change', () => { if(loc){ loc.km = numOrNull($('locKm').value) || 10; saveLoc(); fired = false; } });
+$('locKm').addEventListener('change', () => { if(loc){ loc.km = numOrNull($('locKm').value) || 10; saveLoc(); fired = false; render(); } });
+document.querySelectorAll('[data-km]').forEach(b => b.onclick = () => { $('locKm').value = b.dataset.km; $('locKm').dispatchEvent(new Event('change')); setStatus('Alarm distance: ' + b.dataset.km + ' km'); });
 
 $('locFind').onclick = async () => {
   const q = $('locQ').value.trim(); if(!q) return;
-  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if(m){ setLoc(q, +m[1], +m[2]); return; }
+  if(/^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/.+\/exec$/.test(q)){
+    try { localStorage.setItem(RDKEY, q); } catch(e){}
+    $('locQ').value = ''; $('locRes').textContent = 'Your link reader is saved. Now paste a Google Maps link.'; return;
+  }
+  const link = (q.match(/https?:\/\/[^\s]+/i) || [])[0];
+  if(link){ useMapLink(link); return; }
+  const c = parseCoords(q);
+  if(c){ setLoc(q, c[0], c[1]); return; }
   $('locRes').textContent = 'Searching…';
   try {
     const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&q=' + encodeURIComponent(q));
@@ -769,17 +818,87 @@ $('locFind').onclick = async () => {
       b.textContent = x.display_name; b.onclick = () => setLoc(q, +x.lat, +x.lon);
       $('locRes').appendChild(b);
     });
-  } catch(e){ $('locRes').textContent = 'Search failed (check your internet). Type lat,lng or use 📍 instead.'; }
+  } catch(e){ $('locRes').textContent = 'Search failed (check your internet). Type lat,lng or paste a Google Maps link instead.'; }
 };
-$('locMe').onclick = () => {
+function parseCoords(q){
+  const n = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  let t = q; try { t = decodeURIComponent(q); } catch(e){}
+  const m = t.match(new RegExp('^\\s*' + n + '\\s*[, ]\\s*' + n + '\\s*$'))
+    || t.match(new RegExp('!3d' + n + '!4d' + n))
+    || t.match(new RegExp('[?&](?:q|query|ll|destination)=' + n + ',\\s*\\+?' + n))
+    || t.match(new RegExp('/(?:search|place|dir)/' + n + ',[\\s+]*' + n))
+    || t.match(new RegExp('@' + n + ',' + n));
+  return m ? [+m[1], +m[2]] : null;
+}
+function placeName(u){
+  const m = u.match(/\/maps\/place\/([^\/@?]+)/);
+  if(!m) return 'Map location';
+  try { const n = decodeURIComponent(m[1].replace(/\+/g, ' ')); return parseCoords(n) ? 'Map location' : n; } catch(e){ return 'Map location'; }
+}
+const RDKEY = 'voiceNameCalc.reader.v1';
+// Short links (maps.app.goo.gl) cannot be opened by a page itself, so a public relay follows them
+async function useMapLink(link){
+  let full = link, c = parseCoords(link);
+  if(!c && /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(link)){
+    $('locRes').textContent = 'Reading Google Maps link…';
+    let own = ''; try { own = localStorage.getItem(RDKEY) || ''; } catch(e){}
+    try {
+      const r = await fetch((own || 'https://api.allorigins.win/get') + '?url=' + encodeURIComponent(link), {signal: AbortSignal.timeout(20000)});
+      const j = await r.json();
+      full = own ? (j.url || link) : ((j.status && j.status.url) || link);
+      // Only the final address and the exact pin are trusted; the page's map centre may be the reader's own area
+      const pin = own ? j.pin : ((j.contents || '').match(/!3d-?\d+\.\d+!4d-?\d+\.\d+/) || [''])[0];
+      c = parseCoords(full) || parseCoords(pin || '');
+      if(!c && j.approx){
+        setLoc(j.name || 'Map location', j.approx[0], j.approx[1]);
+        setStatus('Added from the address: position is APPROXIMATE. Check it before relying on the alarm.'); return;
+      }
+    } catch(e){ linkFailed(link, 'The link reader is not responding.'); return; }
+  }
+  if(c){ setLoc(placeName(full), c[0], c[1]); return; }
+  linkFailed(link, 'Exact location could not be read from this link.');
+}
+function linkFailed(link, why){
+  const box = $('locRes');
+  box.textContent = why + ' New place is NOT saved yet. Open it in Google Maps, long-press the place, copy the numbers (like 34.0151, 71.5249), paste them above and tap search.';
+  const a = document.createElement('a'); a.className = 'chip'; a.href = link; a.target = '_blank'; a.rel = 'noopener';
+  a.textContent = 'Open this link in Google Maps'; a.style.display = 'inline-block';
+  box.appendChild(document.createElement('br')); box.appendChild(a);
+}
+function useCurrentAsHome(){
   if(!navigator.geolocation){ setStatus('Location is not supported in this browser.'); return; }
   setStatus('Getting location…');
   navigator.geolocation.getCurrentPosition(
-    p => setLoc('My location', p.coords.latitude, p.coords.longitude),
+    p => { pickingHome = true; setLoc('Home', p.coords.latitude, p.coords.longitude); },
     e => setStatus('Could not get location: ' + e.message + ' (allow permission)'),
-    {enableHighAccuracy:false, timeout:20000, maximumAge:60000});
+    {enableHighAccuracy:true, timeout:20000, maximumAge:0});
+}
+function askHome(){
+  pickingHome = true;
+  const box = $('locRes');
+  box.textContent = 'Enter your HOME location above (place name, lat,lng or Google Maps link), then tap search.';
+  const b = document.createElement('button'); b.className = 'chip';
+  b.textContent = 'I am at home now: save this location'; b.onclick = useCurrentAsHome;
+  box.appendChild(b);
+  $('locQ').focus();
+}
+$('locMe').onclick = () => {
+  if(!home){ askHome(); return; }
+  pickingHome = false;
+  setLoc(home.name || 'Home', home.lat, home.lng);
 };
-$('locClear').onclick = () => { stopWatch(); stopAlarm(); loc = null; try{ localStorage.removeItem(LKEY); }catch(e){} lastDist = null; $('locQ').value=''; $('locRes').innerHTML=''; updateLocUI(); };
+// Show "change home" whenever the panel is opened
+$('locEdit').addEventListener('click', () => {
+  pickingHome = false; $('locRes').innerHTML = '';
+  if(home){
+    const b = document.createElement('button'); b.className = 'chip';
+    b.textContent = 'Change home location'; b.onclick = askHome;
+    $('locRes').appendChild(b);
+  }
+});
+$('locQ').addEventListener('paste', () => setTimeout(() => { if(/https?:\/\//i.test($('locQ').value)) $('locFind').click(); }, 0));
+$('locQ').addEventListener('keydown', e => { if(e.key==='Enter') $('locFind').click(); });
+$('locClear').onclick = () => { pickingHome = false; stopWatch(); stopAlarm(); loc = null; try{ localStorage.removeItem(LKEY); }catch(e){} lastDist = null; $('locQ').value=''; $('locRes').innerHTML=''; updateLocUI(); render(); };
 $('locToggle').onclick = () => {
   if(!loc){ setStatus('Choose a location first.'); return; }
   loc.on = !loc.on; saveLoc();
@@ -788,7 +907,7 @@ $('locToggle').onclick = () => {
     try { if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); } catch(e){}
     startWatch(); setStatus('Alarm ON: will ring ' + loc.km + ' km before.');
   } else { stopWatch(); stopAlarm(); lastDist = null; setStatus('Alarm off.'); }
-  updateLocUI();
+  updateLocUI(); render();
 };
 
 async function getWake(){ try { if('wakeLock' in navigator && loc && loc.on) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){} }
@@ -808,7 +927,9 @@ function stopWatch(){
 function onPos(p){
   if(!loc) return;
   const d = distKm(p.coords.latitude, p.coords.longitude, loc.lat, loc.lng);
+  const wasNear = isNear();
   lastDist = d; updateLocUI();
+  if(isNear() !== wasNear) render();
   const lim = loc.km || 10;
   if(d <= lim){ if(!fired){ fired = true; triggerAlarm(d); } }
   else if(d > lim + 1){ fired = false; }
@@ -847,7 +968,8 @@ function stopAlarm(){
   if(navigator.vibrate) navigator.vibrate(0);
 }
 $('alStop').onclick = stopAlarm;
-updateLocUI(); if(loc && loc.on) startWatch();
+if(loc && !places.some(x => x.name === loc.name)){ places.unshift({name:loc.name, lat:loc.lat, lng:loc.lng}); savePlaces(); }
+updateLocUI(); showPlaces(); findPlace(); if(loc && loc.on) startWatch();
 
 let noteReq = 0, noteTimer;
 function hideNoteSugg(){ const b = $('noteSugg'); b.style.display = 'none'; b.innerHTML = ''; }
