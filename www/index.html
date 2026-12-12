@@ -468,16 +468,15 @@ function computeAmount(w, r, q, wu, qu, ru){
     else if(!hasW) amt = r * (hasQ ? q : 1);
     else if(TO_KG[wu] != null) amt = w * TO_KG[wu] * r / TO_KG[ru] * times;
     else amt = w * r * times;     /* weight without a unit: plain number */
-  } else {                            /* rate is per piece, darjan, box ... */
-    const pick = hasQ && TO_KG[qu]==null ? [q,qu] : (hasW && TO_KG[wu]==null ? [w,wu] : null);
-    if(pick){
-      let [n,u] = pick;
-      if(ru==='dozen' && u!=='dozen') n /= 12;
-      else if(ru!=='dozen' && u==='dozen') n *= 12;
-      amt = n * r;
-    } else if(!hasW && !hasQ) amt = r;
-    else if(hasW && ru==='none') amt = w * r * times;   /* rate without a unit */
-    else return null;
+  } else {                            /* rate is per piece, darjan, rs, box ... : multiply every number given */
+    if(!hasW && !hasQ) return r;
+    const f = (n, u) => {
+      if(TO_KG[u] != null || u==='none' || u==null) return ru==='dozen' && u==='none' ? n/12 : n;  /* plain number */
+      if(ru==='dozen' && u!=='dozen') return n/12;
+      if(ru!=='dozen' && u==='dozen') return n*12;
+      return n;
+    };
+    amt = r * (hasW ? f(w, wu) : 1) * (hasQ ? f(q, qu) : 1);
   }
   return Math.round(amt*100)/100;
 }
