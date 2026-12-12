@@ -271,6 +271,7 @@
   <label>Name</label>
   <div class="fld"><input id="name" dir="auto" placeholder="Type in Urdu, Roman Urdu or English / tap the mic"><button class="gl mic in" id="micName" data-ic="mic" aria-label="Speak name"></button></div>
   <div id="sugg"></div>
+  <div id="regular" style="margin:6px 0"></div>
 
   <div class="grid2">
     <div class="cell">
@@ -457,10 +458,8 @@ const fmt = n => String(Math.round(n*1e6)/1e6);
 const total = () => items.reduce((s,x)=> s + (x.value==null || x.off ? 0 : x.value), 0);
 const numOrNull = v => { v = String(v).trim(); if(v==='') return null; const n = parseFloat(v); return isNaN(n) ? NaN : n; };
 
-function calcAmount(){
-  const w = numOrNull($('weight').value), r = numOrNull($('rate').value), q = numOrNull($('qty').value);
-  if(r==null || isNaN(r)) return;
-  const wu = $('wUnit').value, qu = $('qUnit').value, ru = $('rUnit').value;
+function computeAmount(w, r, q, wu, qu, ru){
+  if(r==null || isNaN(r)) return null;
   const hasW = w!=null && !isNaN(w), hasQ = q!=null && !isNaN(q);
   const times = hasQ ? q * (qu==='dozen' ? 12 : 1) : 1;
   let amt;
@@ -478,11 +477,64 @@ function calcAmount(){
       amt = n * r;
     } else if(!hasW && !hasQ) amt = r;
     else if(hasW && ru==='none') amt = w * r * times;   /* rate without a unit */
-    else return;
+    else return null;
   }
-  $('value').value = Math.round(amt*100)/100;
+  return Math.round(amt*100)/100;
+}
+function calcAmount(){
+  const v = computeAmount(numOrNull($('weight').value), numOrNull($('rate').value), numOrNull($('qty').value), $('wUnit').value, $('qUnit').value, $('rUnit').value);
+  if(v!=null) $('value').value = v;
 }
 ['weight','rate','wUnit','rUnit','qty','qUnit'].forEach(id => { $(id).addEventListener('input', calcAmount); $(id).addEventListener('change', calcAmount); });
+
+/* regular (pinned) items: kept separately, survive Clear all */
+const REGKEY = 'regularItems';
+let regular = [];
+try { const d = JSON.parse(localStorage.getItem(REGKEY)); if(Array.isArray(d)) regular = d; } catch(e){}
+const saveReg = () => { try { localStorage.setItem(REGKEY, JSON.stringify(regular)); } catch(e){} };
+const regIdx = n => regular.findIndex(r => r.name===n);
+const snap = it => ({name:it.name, weight:it.weight, wUnit:it.wUnit, qty:it.qty, qUnit:it.qUnit, rate:it.rate, rUnit:it.rUnit, note:it.note||''});
+function togglePin(i){
+  const it = items[i], k = regIdx(it.name);
+  if(k>=0){ regular.splice(k,1); setStatus('Removed from regular items.'); }
+  else { regular.push(snap(it)); setStatus('Pinned. It is now under Regular items.'); }
+  saveReg(); render();
+}
+function syncReg(it){ const k = regIdx(it.name); if(k>=0){ regular[k] = snap(it); saveReg(); } }
+function addRegular(r){
+  if(items.some(x => x.name===r.name)) return false;
+  const v = computeAmount(r.weight, r.rate, r.qty, r.wUnit, r.qUnit, r.rUnit);
+  items.push({name:r.name, off:false, value:v, weight:r.weight, wUnit:r.wUnit, qty:r.qty, qUnit:r.qUnit, rate:r.rate, rUnit:r.rUnit, note:r.note});
+  return true;
+}
+function renderRegular(){
+  const box = $('regular'); box.innerHTML = '';
+  if(!regular.length) return;
+  const q = document.createElement('div'); q.className = 'q'; q.textContent = 'Regular items: tap to add';
+  box.appendChild(q);
+  regular.forEach(r => {
+    const inList = items.some(x => x.name===r.name);
+    const g = document.createElement('span'); g.style.cssText = 'display:inline-flex;align-items:center;margin:0 6px 6px 0';
+    const b = document.createElement('button');
+    b.className = 'chip'; b.dir = 'auto'; b.textContent = r.name; b.style.opacity = inList ? '.45' : '1';
+    b.onclick = () => {
+      if(!addRegular(r)){ setStatus('"'+r.name+'" is already in the list.'); return; }
+      sortItems(); save(); render(); setStatus('Added '+r.name);
+    };
+    const x = document.createElement('button');
+    x.className = 'chip'; x.textContent = '×'; x.title = 'Remove from regular items'; x.style.padding = '0 8px';
+    x.onclick = () => { regular.splice(regIdx(r.name),1); saveReg(); render(); };
+    g.appendChild(b); g.appendChild(x); box.appendChild(g);
+  });
+  const all = document.createElement('button');
+  all.className = 'chip'; all.textContent = 'Add all';
+  all.onclick = () => {
+    let n = 0; regular.forEach(r => { if(addRegular(r)) n++; });
+    if(n){ sortItems(); save(); render(); }
+    setStatus(n ? n+' regular items added.' : 'All regular items are already in the list.');
+  };
+  box.appendChild(all);
+}
 
 function render(){
   const wrap = $('tableWrap');
@@ -495,13 +547,13 @@ function render(){
            '<td>'+qTxt(it)+'</td>'+
            '<td>'+(it.rate==null?'-':fmt(it.rate)+(un(it.rUnit) ? '/'+un(it.rUnit) : ''))+'</td>'+
            '<td class="v">'+(it.value==null?'<span class="pending">no value</span>':fmt(it.value))+'</td>'+
-           '<td class="acts"><button class="ul'+(it.off?' act':'')+'" data-ul="'+i+'" title="Strike out: value is removed from the total, row is not deleted">'+ico('strike')+'</button><button class="ghost" data-del="'+i+'" title="Delete row">'+ico('trash')+'</button></td></tr>';
+           '<td class="acts"><button class="ghost" data-pin="'+i+'" title="Pin as a regular item" style="opacity:'+(regIdx(it.name)>=0?1:.4)+'">📌</button><button class="ul'+(it.off?' act':'')+'" data-ul="'+i+'" title="Strike out: value is removed from the total, row is not deleted">'+ico('strike')+'</button><button class="ghost" data-del="'+i+'" title="Delete row">'+ico('trash')+'</button></td></tr>';
     });
     wrap.innerHTML = h + '</tbody></table>';
     wrap.querySelectorAll('td.nm').forEach((td,i)=>{ td.textContent = items[i].name; td.dir='auto'; if(items[i].note){ const d = document.createElement('div'); d.className = 'nt'; d.textContent = items[i].note; td.appendChild(d); } });
     wrap.querySelectorAll('[data-bought]').forEach(c => c.onchange = () => { items[+c.dataset.bought].bought = c.checked; save(); render(); });
     wrap.querySelectorAll('tr.item').forEach(tr => tr.onclick = e => {
-      if(e.target.closest('[data-ul],[data-del],[data-bought]')) return;
+      if(e.target.closest('[data-ul],[data-del],[data-bought],[data-pin]')) return;
       selectItem(+tr.dataset.i);
     });
     wrap.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
@@ -511,12 +563,14 @@ function render(){
       if(selected===i) selected=-1; else if(selected>i) selected--;
       save(); updateMode(); render();
     });
+    wrap.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => togglePin(+b.dataset.pin));
     wrap.querySelectorAll('[data-ul]').forEach(b => b.onclick = () => {
       const i = +b.dataset.ul; items[i].off = !items[i].off; save(); render();
       if(items[i].off) setStatus('Row struck out. To write a reason, tap this row, fill in the Note and press Save.');
     });
   }
   $('total').textContent = fmt(total());
+  renderRegular();
 }
 
 function isNear(){ try { return !!(loc && loc.on && lastDist!=null && lastDist <= (loc.km || 10)); } catch(e){ return false; } }
@@ -552,7 +606,7 @@ function addItem(){
   const data = {value, weight, wUnit:$('wUnit').value, qty, qUnit:$('qUnit').value, rate, rUnit:$('rUnit').value, note:$('note').value.trim()};
   if(selected>=0){
     if(value==null && weight==null && rate==null && qty==null && !data.note){ setStatus('Fill something in first.'); return; }
-    Object.assign(items[selected], data);
+    Object.assign(items[selected], data); syncReg(items[selected]);
     setStatus('Saved for '+items[selected].name);
     selected=-1; clearFields(); sortItems(); save(); updateMode(); render(); return;
   }
