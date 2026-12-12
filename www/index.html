@@ -633,12 +633,23 @@ async function googleUrdu(word){   // online suggestions (if internet/CORS allow
   return [];
 }
 
+/* words the user taught: roman text -> the Urdu they wrote */
+const MYKEY = 'myUrduWords';
+let MYDICT = {};
+try { const d = JSON.parse(localStorage.getItem(MYKEY)); if(d && typeof d==='object') MYDICT = d; } catch(e){}
+const myKey = t => t.toLowerCase().replace(/\s+/g,' ').trim();
+const myGet = t => Object.prototype.hasOwnProperty.call(MYDICT, myKey(t)) ? MYDICT[myKey(t)] : null;
+function mySet(t, u){ MYDICT[myKey(t)] = u; try { localStorage.setItem(MYKEY, JSON.stringify(MYDICT)); } catch(e){} }
+
 async function getCandidates(text){
+  const mine = myGet(text);
+  if(mine) return [mine];
   const whole = DICT[text.toLowerCase().replace(/\s+/g,' ')];
   if(whole) return [whole];
   const words = text.split(/\s+/);
   const per = await Promise.all(words.map(async w => {
     if(!hasLatin(w)) return [w];
+    if(myGet(w)) return [myGet(w)];
     if(DICT[w.toLowerCase()]) return [DICT[w.toLowerCase()]];
     const g = await googleUrdu(w);
     return [...new Set([...g, ruleUrdu(w)])];
@@ -665,6 +676,20 @@ async function showSugg(t){
   k.className = 'chip'; k.textContent = 'As typed: ' + t;
   k.onclick = () => { decided = true; hideSugg(); setStatus('Name kept as typed.'); };
   box.appendChild(k);
+  const own = document.createElement('div');
+  own.style.cssText = 'display:flex;gap:6px;margin-top:8px;align-items:center';
+  const inp = document.createElement('input');
+  inp.dir = 'rtl'; inp.placeholder = 'اردو لکھیں'; inp.style.cssText = 'flex:1;min-width:0;height:38px;padding:0 10px;border-radius:12px';
+  const sv = document.createElement('button');
+  sv.className = 'chip'; sv.textContent = 'Save my Urdu';
+  const saveOwn = () => {
+    const u = inp.value.trim(); if(!u) return;
+    mySet(t, u); $('name').value = u; decided = true; hideSugg();
+    setStatus('Saved. Typing "' + t + '" will now give this Urdu.');
+  };
+  sv.onclick = saveOwn;
+  inp.addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); saveOwn(); } });
+  own.appendChild(inp); own.appendChild(sv); box.appendChild(own);
   const ws = t.split(/\s+/);
   if(ws.length > 1 && !DICT[t.toLowerCase().replace(/\s+/g,' ')] && ws.every(w => DICT[w.toLowerCase()])){
     const sp = document.createElement('button');
